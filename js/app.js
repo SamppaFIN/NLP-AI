@@ -1,0 +1,691 @@
+import { DEFAULT_PERSONA, personas, questions, questionText, roman, suits, systemPrompt, SUMMARY_PROMPT } from './personas.js';
+import { backSvg, cardSvg, moodSvg, questionSvg } from './cards.js';
+import { aiReady, chat, connectUrl, currentModel, finishConnect, listModels, MODELS, parseSummary } from './ai.js';
+import { canListen, canSpeak, createListener, createSpeaker, finnishVoices, onVoicesChanged, speaksFinnish } from './voice.js';
+import { detectCrisis, helplines } from './safety.js';
+import { localReply, localSummary } from './kalle.js';
+import { buildPayload } from './payload.js';
+import { store } from './store.js';
+
+const $ = (id) => document.getElementById(id);
+
+/** Luo elementin. Teksti menee aina textContentiin, joten käyttäjän ja tekoälyn sisältö ei voi olla koodia. */
+function el(tag, props = {}, ...children) {
+  const { dataset, svg, ...rest } = props;
+  const node = Object.assign(document.createElement(tag), rest);
+  Object.assign(node.dataset, dataset);
+  if (svg) node.innerHTML = svg; // vain cards.js:n kiinteä kuvitus
+  node.append(...children.filter((c) => c != null));
+  return node;
+}
+
+const ids = Object.keys(personas);
+const FACE_Y = { fool: 172, hermit: 172, wheel: 174, justice: 154, temperance: 153, star: 141, moon: 124, sun: 128, world: 184 };
+const MOODS = ['Raskas', 'Vaisu', 'Siltä väliltä', 'Ihan hyvä', 'Valoisa'];
+
+let persona = Object.hasOwn(personas, store.persona.get()) ? store.persona.get() : DEFAULT_PERSONA;
+let session = null;
+let abort = null; // käynnissä oleva vastaus
+let handsFree = false; // muutokset setHandsFreen kautta, jotta nappi pysyy tilassa mukana
+
+// ── Ilmoitukset ─────────────────────────────────────────────
+let toastTimer;
+function toast(text, action) {
+  const node = $('toast');
+  node.replaceChildren(text);
+  if (action) node.append(el('button', { type: 'button', textContent: action.label, onclick: () => { node.classList.remove('on'); action.run(); } }));
+  // Modaali-ikkuna peittäisi ilmoituksen, joten se siirretään auki olevan sisään.
+  (document.querySelector('dialog[open]') ?? document.body).append(node);
+  requestAnimationFrame(() => node.classList.add('on'));
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => node.classList.remove('on'), action ? 7000 : 4500);
+}
+
+// ── Näkymät ─────────────────────────────────────────────────
+let view = 'start'; // päivittyy heti, vaikka animoitu siirtymä vaihtaa DOMin vasta hetken päästä
+function show(next, { push = true, after = () => {} } = {}) {
+  if (view === next) return;
+  view = next;
+  const swap = () => {
+    for (const id of ['start', 'session', 'summary']) $(id).hidden = id !== view;
+    $(view).scrollTop = 0;
+    if (view === 'start') renderStart();
+    if (view === 'session') $('log').scrollTop = $('log').scrollHeight;
+    after();
+  };
+  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const t = document.startViewTransition(swap);
+    for (const promise of [t.ready, t.finished]) promise.catch(() => {}); // esim. ruudun kääntö keskeyttää siirtymän
+  } else swap();
+  if (push) history[view === 'start' || history.state?.view ? 'replaceState' : 'pushState']({ view: view === 'start' ? null : view }, '');
+}
+
+function leaveSession() {
+  abort?.abort();
+  listener.stop(true);
+  speaker.stop();
+  setHandsFree(false);
+  setState('idle');
+  if (view === 'session') save();
+}
+
+function goHome(opts) {
+  if (session) leaveSession();
+  session = null;
+  show('start', opts);
+}
+
+addEventListener('popstate', () => goHome({ push: false }));
+
+// ── Etusivu ─────────────────────────────────────────────────
+const fan = $('fan');
+ids.forEach((id) => {
+  const p = personas[id];
+  const button = el('button', { type: 'button', svg: cardSvg(p.card, p), onclick: () => choose(id) });
+  button.setAttribute('role', 'radio');
+  button.setAttribute('aria-label', `${p.title}: ${p.name}. ${p.approach}`);
+  fan.append(button);
+});
+
+function choose(id, focus = false) {
+  persona = id;
+  store.persona.set(id);
+  renderFan();
+  if (focus) fan.children[ids.indexOf(id)].focus({ preventScroll: true });
+}
+
+const step = (n, focus) => choose(ids[(ids.indexOf(persona) + n + ids.length) % ids.length], focus);
+
+function renderFan() {
+  const at = ids.indexOf(persona);
+  const half = Math.floor(ids.length / 2);
+  [...fan.children].forEach((node, i) => {
+    const d = ((i - at + half + ids.length) % ids.length) - half;
+    const before = Number(node.dataset.d ?? d);
+    node.classList.toggle('jump', Math.abs(d - before) > half); // kiertää reunalta toiselle
+    node.dataset.d = d;
+    node.style.setProperty('--d', d);
+    node.setAttribute('aria-checked', String(d === 0));
+    node.tabIndex = d === 0 ? 0 : -1;
+  });
+  const p = personas[persona];
+  $('chosenName').textContent = p.name;
+  $('chosenApproach').textContent = p.approach;
+  $('chosenAbout').textContent = p.about;
+}
+
+fan.addEventListener('keydown', (e) => {
+  const n = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+  if (n) { e.preventDefault(); step(n, true); }
+});
+let swipeX = null;
+let swiped = false;
+fan.addEventListener('pointerdown', (e) => { swipeX = e.clientX; swiped = false; });
+fan.addEventListener('pointerup', (e) => {
+  const dx = swipeX == null ? 0 : e.clientX - swipeX;
+  swipeX = null;
+  if (Math.abs(dx) > 36) { swiped = true; step(dx < 0 ? 1 : -1); }
+});
+fan.addEventListener('click', (e) => { if (swiped) { e.stopPropagation(); swiped = false; } }, true);
+$('prevCard').onclick = () => step(-1);
+$('nextCard').onclick = () => step(1);
+
+const unfinished = () => store.sessions().find((s) => !s.summary && s.messages.some((m) => m.role === 'user'));
+
+const modelLabel = () => {
+  const p = store.prefs.get();
+  if (p.provider === 'local') return `${p.localModel}, oma palvelin`;
+  const id = currentModel();
+  return `${MODELS.find((m) => m.id === id)?.label.split(':')[0] ?? id}, OpenRouter`;
+};
+
+function renderStart() {
+  renderFan();
+  $('resumeBtn').hidden = !unfinished();
+  $('modeLine').replaceChildren(
+    aiReady() ? `Vastaajana tekoäly: ${modelLabel()}. ` : 'Vastaajana pieni ohjelma, joka toimii kokonaan laitteellasi. ',
+    el('button', { type: 'button', className: 'link', textContent: aiReady() ? 'Vaihda' : 'Ota tekoäly käyttöön', onclick: openSettings }),
+  );
+}
+
+$('writeBtn').onclick = () => startSession(false);
+$('speakBtn').hidden = !canListen;
+$('speakBtn').onclick = () => startSession(true);
+$('resumeBtn').onclick = () => { const s = unfinished(); if (s) openSession(s); };
+$('homeBtn').onclick = () => goHome();
+
+// ── Istunto ─────────────────────────────────────────────────
+function startSession(voice) {
+  session = { id: crypto.randomUUID(), persona, startedAt: Date.now(), messages: [], moodBefore: null, moodAfter: null, summary: null };
+  handsFree = voice;
+  // Kosketusnäytöllä kohdistus nostaisi näppäimistön kortin päälle.
+  enterSession(() => { if (!voice && matchMedia('(hover: hover)').matches) $('input').focus(); });
+  const hello = personas[persona].hello;
+  push({ role: 'assistant', text: hello });
+  const question = draw();
+  if (voice || store.prefs.get().speak) speakWhole(`${hello} ${question}`);
+}
+
+function openSession(saved) {
+  session = structuredClone(saved);
+  setHandsFree(false);
+  if (Object.hasOwn(personas, session.persona)) persona = session.persona;
+  enterSession();
+  session.messages.forEach((m, i) => renderMessage(m, i));
+  $('log').scrollTop = $('log').scrollHeight;
+}
+
+function enterSession(after) {
+  pinned = null;
+  const p = personas[session.persona] ?? personas[DEFAULT_PERSONA];
+  $('stageCard').innerHTML = cardSvg(p.card, p);
+  $('stage').style.setProperty('--fy', FACE_Y[p.card]);
+  $('stageName').textContent = p.name;
+  $('log').replaceChildren();
+  $('input').value = '';
+  setState('idle');
+  renderDeck();
+  renderSpeak();
+  show('session', { after });
+}
+
+const STATUS = { idle: '', listening: 'kuuntelee', thinking: 'miettii', talking: 'puhuu' };
+function setState(state) {
+  $('stage').dataset.state = state;
+  $('stageStatus').textContent = STATUS[state];
+}
+
+function save() {
+  if (!session || !store.prefs.get().save || !session.messages.some((m) => m.role === 'user')) return;
+  session.updatedAt = Date.now();
+  if (!store.saveSession(session)) toast('Istuntoa ei voitu tallentaa. Selaimen tallennustila on täynnä tai estetty.');
+}
+
+function push(message) {
+  message.at = Date.now();
+  session.messages.push(message);
+  const node = renderMessage(message, session.messages.length - 1);
+  save();
+  return node;
+}
+
+function renderMessage(m, index) {
+  let node;
+  if (m.role === 'card') node = drawnCard(m, index);
+  else if (m.role === 'help') node = helpCard(m.kind);
+  else node = el('p', { className: `msg ${m.role}`, textContent: m.text });
+  $('log').append(node);
+  scrollDown();
+  return node;
+}
+
+let pinned = null; // kriisikortti, joka pidetään näkyvissä vastauksen ajan
+const nearEnd = () => { const log = $('log'); return log.scrollHeight - log.scrollTop - log.clientHeight < 120; };
+function scrollDown() {
+  if (pinned) pinned.scrollIntoView({ block: 'start' });
+  else $('log').scrollTop = $('log').scrollHeight;
+}
+
+// Kysymyspakka
+const drawnCount = () => session.messages.filter((m) => m.role === 'card').length;
+
+function draw() {
+  const index = drawnCount();
+  pinned = null;
+  if (index >= questions.length) return '';
+  push({ role: 'card', index });
+  renderDeck();
+  return questionText(index, session.persona);
+}
+
+function drawnCard(m, position) {
+  const q = questions[m.index];
+  const suit = suits[q.suit];
+  const node = el('div', { className: 'drawn' },
+    el('div', { className: 'flip', svg: questionSvg(q.suit, roman(m.index + 1)) }),
+    el('div', {}, el('small', { textContent: `${suit.name}, ${suit.theme}` }), el('h2', { textContent: questionText(m.index, session.persona) })));
+  if (position > 1 || m.index > 0) return node;
+  // Ensimmäiseen kysymykseen voi vastata myös kuvalla.
+  const row = moodRow(session.persona === 'kalle' ? 'Voitte myös näyttää, miltä olonne tuntuu:' : 'Voit myös näyttää, miltä olosi tuntuu:', session.moodBefore, (level) => { session.moodBefore = level; save(); });
+  return el('div', { className: 'mood-row' }, node, row);
+}
+
+function moodRow(label, selected, onPick) {
+  const buttons = MOODS.map((name, i) => {
+    const b = el('button', { type: 'button', svg: moodSvg(i + 1), onclick: () => { buttons.forEach((x) => x.setAttribute('aria-pressed', String(x === b))); onPick(i + 1); } });
+    b.append(el('span', { textContent: name }));
+    b.setAttribute('aria-pressed', String(selected === i + 1));
+    return b;
+  });
+  const group = el('div', { className: 'moods' }, ...buttons);
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-label', label);
+  return el('div', { className: 'mood-row' }, el('p', { textContent: label }), group);
+}
+
+function renderDeck() {
+  const left = questions.length - drawnCount();
+  $('drawBtn').disabled = left === 0;
+  $('drawLabel').replaceChildren(left ? 'Nosta kysymys' : 'Pakka on nostettu', el('small', { textContent: left ? `${left} jäljellä` : 'Voit jatkaa vapaasti' }));
+}
+$('deckPile').innerHTML = backSvg();
+$('drawBtn').onclick = () => {
+  if (abort) return;
+  listener.stop(true);
+  const text = draw();
+  if (text && (handsFree || store.prefs.get().speak)) speakWhole(text);
+  else $('input').focus({ preventScroll: true });
+};
+
+// Kriisiapu
+function helplineList(onlyIds) {
+  return el('ul', { className: 'lines' }, ...helplines.filter((h) => !onlyIds || onlyIds.includes(h.id)).map((h) =>
+    el('li', {}, el('a', { href: h.tel ? `tel:${h.tel}` : h.url, ...(h.url && { target: '_blank', rel: 'noopener noreferrer' }) },
+      el('b', { textContent: h.name }), el('strong', { textContent: h.number ?? 'Avaa chat' }), el('span', { textContent: h.note })))));
+}
+const helpCard = (kind) => el('div', { className: 'help' },
+  el('p', { textContent: kind === 'violence' ? 'Turvallisuutesi on tärkeintä. Näistä saat apua ihmiseltä nyt.' : 'Et ole tämän kanssa yksin. Näistä saat ihmisen langan päähän nyt.' }),
+  helplineList(kind === 'violence' ? ['emergency', 'nollalinja'] : ['emergency', 'mieli', 'sekasin']));
+$('crisisList').append(helplineList());
+
+// Viestin lähetys ja vastaus
+async function send(text) {
+  text = text.trim();
+  if (!text || abort || !session) return;
+  listener.stop(true);
+  speaker.stop();
+  $('input').value = '';
+  fitInput();
+  session.summary = null; // jatkettu istunto saa uuden yhteenvedon
+  pinned = null;
+  push({ role: 'user', text });
+  const crisis = detectCrisis(text);
+  if (crisis && !session.messages.slice(-6).some((m) => m.role === 'help' && m.kind === crisis)) { pinned = push({ role: 'help', kind: crisis }); scrollDown(); }
+  await respond();
+}
+
+async function respond({ local = !aiReady() } = {}) {
+  const current = session;
+  const controller = new AbortController();
+  abort = controller;
+  document.body.classList.add('busy');
+  $('sendBtn').setAttribute('aria-label', 'Keskeytä vastaus');
+  setState('thinking');
+  const node = el('p', { className: 'msg assistant thinking', textContent: '…' });
+  $('log').append(node);
+  scrollDown();
+
+  const aloud = handsFree || store.prefs.get().speak;
+  if (aloud) speaker.begin(personas[current.persona].voice);
+  let text = '';
+  const onText = (t) => {
+    text = t;
+    const follow = nearEnd(); // jos käyttäjä on selannut ylös, häntä ei vedetä takaisin
+    node.classList.remove('thinking');
+    node.textContent = t;
+    if (!aloud) setState('talking');
+    if (follow) scrollDown();
+    if (aloud) speaker.feed(t);
+  };
+
+  try {
+    if (local) {
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(resolve, 700);
+        controller.signal.addEventListener('abort', () => { clearTimeout(timer); reject(new DOMException('', 'AbortError')); });
+      });
+      onText(localReply(current.messages.filter((m) => m.text), current.persona));
+    } else {
+      onText(await chat(buildPayload(current, { memory: memoryFor(current) }), { onText, signal: controller.signal }));
+    }
+  } catch (err) {
+    if (err.name !== 'AbortError') {
+      console.error(err);
+      speaker.stop();
+      node.replaceWith(errorNote(err.name === 'AiError' ? err.message : 'Vastaus katkesi. Yritä uudelleen.'));
+      scrollDown();
+      text = '';
+      setHandsFree(false);
+    }
+  }
+
+  abort = null;
+  document.body.classList.remove('busy');
+  $('sendBtn').setAttribute('aria-label', 'Lähetä');
+  if (text) {
+    const message = { role: 'assistant', text, at: Date.now() };
+    current.messages.push(message);
+    if (current === session) save();
+  } else if (node.isConnected) node.remove();
+
+  if (controller.signal.aborted || !text) { speaker.stop(); setState('idle'); return; }
+  if (aloud) speaker.feed(text, true);
+  else if (local) setTimeout(() => { if (!abort && $('stage').dataset.state === 'talking') setState('idle'); }, Math.min(3500, text.length * 28));
+  else setState('idle');
+}
+
+function errorNote(message) {
+  const note = el('div', { className: 'note' }, el('p', { textContent: message }));
+  const retry = (opts) => () => { if (abort) return; note.remove(); respond(opts); };
+  note.append(el('div', { className: 'actions' },
+    el('button', { type: 'button', className: 'btn primary', textContent: 'Yritä uudelleen', onclick: retry() }),
+    el('button', { type: 'button', className: 'btn', textContent: 'Vastaa ilman tekoälyä', onclick: retry({ local: true }) }),
+    el('button', { type: 'button', className: 'btn', textContent: 'Asetukset', onclick: openSettings })));
+  note.setAttribute('role', 'alert');
+  return note;
+}
+
+function memoryFor(current) {
+  if (!store.prefs.get().memory) return '';
+  const last = store.sessions().find((s) => s.id !== current.id && s.summary && s.startedAt < current.startedAt);
+  return last ? [last.summary.brought, last.summary.surfaced, last.summary.carry].filter(Boolean).join('\n') : '';
+}
+
+$('form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (abort) { abort.abort(); return; }
+  if (listener.active) { listener.stop(); if (handsFree) return; }
+  send($('input').value);
+});
+$('input').addEventListener('keydown', (e) => {
+  // Kosketusnäytöllä rivinvaihto on rivinvaihto, näppäimistöllä Enter lähettää.
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(hover: hover)').matches) { e.preventDefault(); $('form').requestSubmit(); }
+});
+function fitInput() {
+  if (CSS.supports('field-sizing', 'content')) return;
+  const t = $('input');
+  t.style.height = 'auto';
+  t.style.height = `${t.scrollHeight}px`;
+}
+$('input').addEventListener('input', () => {
+  fitInput();
+  if (listener.active) { setHandsFree(false); listener.stop(true); } // näppäily keskeyttää sanelun
+});
+
+// ── Ääni ────────────────────────────────────────────────────
+const speaker = createSpeaker({
+  onStart: () => setState('talking'),
+  onEnd: () => {
+    if (view !== 'session') return;
+    setState('idle');
+    if (handsFree && !abort) listener.start({ autoStop: true });
+  },
+});
+
+const listener = createListener({
+  onText: (text) => { $('input').value = text; fitInput(); $('input').scrollTop = $('input').scrollHeight; },
+  onDone: (text) => {
+    if (handsFree && text) send(text);
+    else if (handsFree) { setHandsFree(false); toast('En kuullut mitään. Paina mikrofonia, kun haluat jatkaa.'); }
+    else $('input').focus({ preventScroll: true });
+  },
+  onState: (on) => {
+    $('micBtn').classList.toggle('live', on);
+    $('micBtn').setAttribute('aria-label', on ? 'Lopeta kuuntelu' : 'Puhu');
+    if (on) setState('listening');
+    else if ($('stage').dataset.state === 'listening') setState('idle');
+  },
+  onError: (code) => {
+    setHandsFree(false);
+    toast({
+      'not-allowed': 'Mikrofonin käyttö on estetty. Salli se selaimen asetuksista.',
+      'audio-capture': 'Mikrofonia ei löytynyt.',
+      network: 'Puheentunnistus tarvitsee verkkoyhteyden.',
+      'language-not-supported': 'Selain ei tunnista suomenkielistä puhetta.',
+    }[code] ?? 'Puheentunnistus ei käynnistynyt. Voit jatkaa kirjoittamalla.');
+  },
+});
+
+function speakWhole(text) {
+  if (!canSpeak || !speaksFinnish()) {
+    if (handsFree) listener.start({ autoStop: true });
+    return;
+  }
+  speaker.begin(personas[session?.persona ?? persona].voice);
+  speaker.feed(text, true);
+}
+
+$('micBtn').hidden = !canListen;
+$('micBtn').onclick = () => {
+  if (listener.active) { listener.stop(); return; }
+  if (abort) return;
+  speaker.stop();
+  setHandsFree(store.prefs.get().speak || handsFree);
+  listener.start({ autoStop: handsFree });
+};
+
+function setHandsFree(on) { handsFree = on; renderSpeak(); }
+
+function renderSpeak() {
+  $('speakToggle').hidden = !canSpeak;
+  const on = handsFree || store.prefs.get().speak;
+  $('speakToggle').setAttribute('aria-pressed', String(on));
+  $('speakToggle').setAttribute('aria-label', 'Lue vastaukset ääneen');
+}
+$('speakToggle').onclick = () => {
+  const on = !(handsFree || store.prefs.get().speak);
+  if (on && !speaksFinnish()) { toast('Laitteellasi ei ole suomenkielistä ääntä.', { label: 'Näytä ohje', run: openSettings }); return; }
+  store.prefs.set({ speak: on });
+  if (!on) { setHandsFree(false); speaker.stop(); if (!abort) setState('idle'); }
+  renderSpeak();
+  toast(on ? 'Vastaukset luetaan ääneen.' : 'Vastauksia ei enää lueta ääneen.');
+};
+
+// ── Yhteenveto ──────────────────────────────────────────────
+$('endBtn').onclick = async () => {
+  if (!session.messages.some((m) => m.role === 'user')) { goHome(); return; }
+  leaveSession();
+  const current = session;
+  show('summary');
+  if (!current.summary) {
+    $('summaryBy').textContent = 'Kootaan istuntoa…';
+    $('spread').replaceChildren();
+    $('moodAfter').replaceChildren();
+    let summary = null;
+    let by = 'local';
+    if (aiReady()) {
+      try {
+        const transcript = current.messages.filter((m) => m.text).map((m) => `${m.role === 'user' ? 'Käyttäjä' : 'Keskustelukumppani'}: ${m.text}`).join('\n');
+        summary = parseSummary(await chat([{ role: 'system', content: SUMMARY_PROMPT }, { role: 'user', content: transcript }]));
+        by = 'ai';
+      } catch (err) { console.error(err); toast(`${err.message} Yhteenveto koottiin ilman tekoälyä.`); }
+    }
+    if (session !== current) return; // käyttäjä ehti poistua
+    current.summary = { ...(summary ?? localSummary(current.messages)), by };
+    if (store.prefs.get().save) store.saveSession(current);
+  }
+  renderSummary();
+};
+
+function openSummary(saved) {
+  session = structuredClone(saved);
+  if (Object.hasOwn(personas, session.persona)) persona = session.persona;
+  show('summary');
+  renderSummary();
+}
+
+const PARTS = [['brought', 'cup', 'Mitä toit'], ['surfaced', 'quill', 'Mitä nousi esiin'], ['carry', 'wand', 'Mitä viet mukanasi']];
+
+function renderSummary() {
+  const s = session.summary;
+  const day = new Date(session.startedAt).toLocaleDateString('fi-FI', { weekday: 'long', day: 'numeric', month: 'long' });
+  $('summaryBy').textContent = `${day[0].toUpperCase()}${day.slice(1)}. ${s.by === 'ai' ? 'Tekoälyn kirjoittama yhteenveto. Se voi erehtyä, joten luota omaan muistiisi.' : 'Koottu laitteellasi suoraan omista sanoistasi.'}`;
+  $('spread').replaceChildren(...PARTS.filter(([key]) => s[key]).map(([key, suit, title], i) =>
+    el('article', {}, el('div', {}, el('div', { className: 'emblem', svg: questionSvg(suit, roman(i + 1)) }), el('h2', { textContent: title }), el('p', { textContent: s[key] })))));
+  $('moodAfter').replaceChildren(moodRow(session.moodBefore ? `Alussa olosi oli: ${MOODS[session.moodBefore - 1].toLowerCase()}. Entä nyt?` : 'Miltä olosi tuntuu nyt?', session.moodAfter, (level) => {
+    session.moodAfter = level;
+    if (store.prefs.get().save) store.saveSession(session);
+  }));
+}
+
+$('newBtn').onclick = () => goHome();
+$('reopenBtn').onclick = () => openSession(session);
+$('downloadBtn').onclick = () => download(sessionText(session), `terapiaai-${localDate(session.startedAt)}.txt`, 'text/plain');
+
+const localDate = (at) => { const d = new Date(at); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-'); };
+
+function sessionText(s) {
+  const p = personas[s.persona] ?? personas[DEFAULT_PERSONA];
+  const mood = (v) => (v ? MOODS[v - 1] : '');
+  return [
+    `TerapiaAI, ${new Date(s.startedAt).toLocaleString('fi-FI')}`, `${p.title}: ${p.name}, ${p.approach}`,
+    s.moodBefore && `Olo alussa: ${mood(s.moodBefore)}`, s.moodAfter && `Olo lopussa: ${mood(s.moodAfter)}`, '',
+    ...(s.summary ? PARTS.filter(([k]) => s.summary[k]).map(([k, , title]) => `${title.toUpperCase()}\n${s.summary[k]}\n`) : []),
+    'KESKUSTELU',
+    ...s.messages.filter((m) => m.role !== 'help').map((m) => (m.role === 'card' ? `\n[${roman(m.index + 1)}] ${questionText(m.index, s.persona)}` : `${m.role === 'user' ? 'Sinä' : p.name}: ${m.text}`)),
+  ].filter((line) => line != null && line !== false).join('\n');
+}
+
+function download(text, name, type) {
+  const url = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }));
+  el('a', { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ── Ikkunat ─────────────────────────────────────────────────
+document.addEventListener('click', (e) => {
+  const open = e.target.closest?.('[data-open]');
+  if (open) $(open.dataset.open).showModal();
+  if (e.target.closest?.('[data-close]') || e.target.matches?.('dialog')) e.target.closest('dialog').close();
+});
+
+$('historyBtn').onclick = () => { renderHistory(); $('historyDialog').showModal(); };
+
+function renderHistory() {
+  const all = store.sessions();
+  if (!all.length) {
+    $('historyList').replaceChildren(el('p', { textContent: store.prefs.get().save ? 'Täällä ei ole vielä mitään. Istunnot ilmestyvät tähän, kun olet kirjoittanut ensimmäisen viestin.' : 'Istuntojen tallennus on pois päältä. Voit ottaa sen käyttöön asetuksista.' }));
+    return;
+  }
+  $('historyList').replaceChildren(...all.map((s) => {
+    const p = personas[s.persona] ?? personas[DEFAULT_PERSONA];
+    const mood = s.moodBefore && s.moodAfter ? `olo ${MOODS[s.moodBefore - 1].toLowerCase()} → ${MOODS[s.moodAfter - 1].toLowerCase()}` : '';
+    const gist = s.summary?.brought || s.messages.find((m) => m.role === 'user')?.text || '';
+    const when = new Date(s.startedAt).toLocaleString('fi-FI', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const open = el('button', { type: 'button', className: 'open', onclick: () => { $('historyDialog').close(); if (session && s.id !== session.id) leaveSession(); s.summary ? openSummary(s) : openSession(s); } },
+      el('div', { svg: cardSvg(p.card, p) }),
+      el('div', {}, el('b', { textContent: when }), [p.name, s.summary ? mood : 'kesken'].filter(Boolean).join(', '), el('span', { className: 'gist', textContent: gist })));
+    const remove = el('button', { type: 'button', className: 'icon-btn', title: 'Poista', svg: '<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7M10.5 11v5M13.5 11v5"/></svg>', onclick: () => {
+      if (session?.id === s.id) { leaveSession(); session = null; show('start'); }
+      store.deleteSession(s.id);
+      renderHistory();
+      toast('Istunto poistettu.', { label: 'Kumoa', run: () => { store.saveSession(s); renderHistory(); } });
+    } });
+    remove.setAttribute('aria-label', `Poista istunto ${when}`);
+    return el('div', { className: 'past' }, open, remove);
+  }));
+}
+$('historyDialog').addEventListener('close', () => { if (view === 'start') renderStart(); });
+
+// ── Asetukset ───────────────────────────────────────────────
+function openSettings() {
+  renderSettings();
+  if (!$('settingsDialog').open) $('settingsDialog').showModal();
+}
+$('settingsBtn').onclick = openSettings;
+$('settingsDialog').addEventListener('close', () => { if (view === 'start') renderStart(); });
+
+function renderSettings() {
+  const p = store.prefs.get();
+  const connected = store.apiKey.get().length > 10;
+  $('aiStatus').textContent = aiReady() ? `Käytössä: ${modelLabel()}.` : 'Tekoäly ei ole käytössä. Vastaukset tulevat laitteellasi toimivasta ohjelmasta.';
+  for (const radio of document.querySelectorAll('[name="provider"]')) radio.checked = radio.value === p.provider;
+  $('openrouterBox').hidden = p.provider !== 'openrouter';
+  $('localBox').hidden = p.provider !== 'local';
+  $('connectBtn').hidden = connected;
+  $('disconnectBtn').hidden = !connected;
+  $('manualKey').hidden = connected;
+
+  const model = currentModel();
+  const known = MODELS.some((m) => m.id === model);
+  $('modelSelect').replaceChildren(...MODELS.map((m) => new Option(m.label, m.id)), new Option('Muu malli…', 'custom'));
+  $('modelSelect').value = known ? model : 'custom';
+  $('customModelBox').hidden = known;
+  if (!known) { $('customModel').value = model; loadModels(); }
+  $('strictPrivacy').checked = p.strictPrivacy;
+  $('localUrl').value = p.localUrl;
+  $('localModel').value = p.localModel;
+  $('originHint').textContent = `OLLAMA_ORIGINS=${location.origin}`;
+  $('savePref').checked = p.save;
+  $('memoryPref').checked = p.memory;
+  renderVoices();
+}
+
+function renderVoices() {
+  const voices = finnishVoices();
+  $('voiceSelect').replaceChildren(new Option('Kortin mukaan', 'auto'), ...voices.map((v) => new Option(v.name, v.name)));
+  $('voiceSelect').value = voices.some((v) => v.name === store.voice.get()) ? store.voice.get() : 'auto';
+  $('voiceSelect').disabled = $('testVoiceBtn').disabled = !voices.length;
+  $('voiceHint').textContent = voices.length ? '' : 'Laitteeltasi ei löytynyt suomenkielistä ääntä.';
+}
+onVoicesChanged(renderVoices);
+
+let modelsLoaded = false;
+async function loadModels() {
+  if (modelsLoaded) return;
+  try { $('modelList').replaceChildren(...(await listModels()).map((m) => new Option(m.name, m.id))); modelsLoaded = true; } catch { /* tunnuksen voi kirjoittaa käsinkin */ }
+}
+
+for (const radio of document.querySelectorAll('[name="provider"]')) radio.onchange = () => { store.prefs.set({ provider: radio.value }); renderSettings(); };
+$('connectBtn').onclick = async () => { save(); location.assign(await connectUrl(location.origin + location.pathname)); };
+$('disconnectBtn').onclick = () => { store.apiKey.set(''); renderSettings(); toast('Yhteys katkaistu. Voit poistaa avaimen myös OpenRouterin asetuksista.'); };
+$('saveKeyBtn').onclick = () => {
+  const key = $('keyInput').value.trim();
+  if (key.length <= 10) { toast('Avain näyttää liian lyhyeltä.'); return; }
+  store.apiKey.set(key);
+  $('keyInput').value = '';
+  renderSettings();
+  toast('Avain tallennettu tähän selaimeen.');
+};
+$('modelSelect').onchange = (e) => {
+  const custom = e.target.value === 'custom';
+  $('customModelBox').hidden = !custom;
+  if (custom) { $('customModel').value = ''; $('customModel').focus(); loadModels(); } else { store.model.set(e.target.value); renderSettings(); }
+};
+$('customModel').onchange = (e) => { store.model.set(e.target.value.trim()); renderSettings(); };
+$('localUrl').onchange = (e) => { store.prefs.set({ localUrl: e.target.value.trim() }); renderSettings(); };
+$('localModel').onchange = (e) => { store.prefs.set({ localModel: e.target.value.trim() }); renderSettings(); };
+$('strictPrivacy').onchange = (e) => store.prefs.set({ strictPrivacy: e.target.checked });
+$('memoryPref').onchange = (e) => store.prefs.set({ memory: e.target.checked });
+$('savePref').onchange = (e) => {
+  store.prefs.set({ save: e.target.checked });
+  toast(e.target.checked ? 'Istunnot tallennetaan tähän selaimeen.' : 'Uusia istuntoja ei tallenneta. Aiemmat säilyvät, kunnes poistat ne.');
+};
+$('voiceSelect').onchange = (e) => store.voice.set(e.target.value);
+$('testVoiceBtn').onclick = () => { speaker.begin(personas[persona].voice); speaker.feed('Hei. Tältä kuulostan, kun luen sinulle.', true); };
+$('exportBtn').onclick = () => {
+  const all = store.sessions();
+  if (!all.length) { toast('Tallennettuja istuntoja ei ole.'); return; }
+  download(JSON.stringify(all, null, 2), `terapiaai-istunnot-${localDate(Date.now())}.json`, 'application/json');
+};
+let wipeArmed;
+$('wipeBtn').onclick = () => {
+  if (!wipeArmed) {
+    $('wipeBtn').textContent = 'Paina uudelleen: poista pysyvästi';
+    wipeArmed = setTimeout(() => { wipeArmed = null; $('wipeBtn').textContent = 'Poista kaikki tiedot'; }, 5000);
+    return;
+  }
+  clearTimeout(wipeArmed);
+  wipeArmed = null;
+  $('wipeBtn').textContent = 'Poista kaikki tiedot';
+  if (session) leaveSession();
+  session = null;
+  store.wipe();
+  $('settingsDialog').close();
+  show('start');
+  renderStart();
+  toast('Kaikki tiedot poistettu tästä selaimesta.');
+};
+
+// ── Käynnistys ──────────────────────────────────────────────
+addEventListener('pagehide', () => { speaker.stop(); save(); });
+history.replaceState({ view: null }, '');
+renderStart();
+
+const code = new URLSearchParams(location.search).get('code');
+if (code) {
+  history.replaceState({ view: null }, '', location.pathname);
+  finishConnect(code).then(() => { renderStart(); toast('Tekoäly on käytössä.'); }, (err) => toast(err.message));
+}
+
+if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

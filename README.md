@@ -1,62 +1,67 @@
-# TerapiaAI ⚡ — Static (GitHub Pages)
+# TerapiaAI
 
-TerapiaAI on suomenkielinen, selainpohjainen terapiakeskustelusovellus.
-Tämä on täysin **staattinen versio**, joka toimii GitHub Pagesissa ilman palvelinta.
+Suomenkielinen keskustelukumppani tarotpakan hahmoissa. Valitse kortti, joka kuuntelee sinua, kirjoita tai puhu, ja nosta kysymyksiä pakasta omaan tahtiisi. Lopuksi saat kolme korttia mukaan: mitä toit, mitä nousi esiin ja mitä viet mukanasi.
 
-## 🚀 Toimiiko heti?
+TerapiaAI ei ole terapiaa eikä korvaa ammattiapua. Kortit ovat kuvia pohdinnan avuksi, eivät ennusteita. **Hätänumero 112. MIELI Kriisipuhelin 09 2525 0111, ympäri vuorokauden.**
 
-Kyllä! Avaa `index.html` suoraan selaimessa – demo-tilassa saat valmiita terapeuttisia vastauksia.
+## Kortit
 
-## 🔑 AI-tila (OpenRouter)
+| Kortti | Lähestymistapa |
+| --- | --- |
+| 0 Narri | Kalle, kotipsykiatri 80-luvulta (teitittelee) |
+| IX Erakko | Analyyttinen, C. G. Jungin hengessä |
+| X Onnenpyörä | Eksistentiaalinen |
+| XI Oikeudenmukaisuus | Kognitiivinen (KKT) |
+| XIV Kohtuus | Dialektinen (DKT), Marsha Linehanin hengessä |
+| XVII Tähti | Henkilökeskeinen, Carl Rogersin hengessä |
+| XVIII Kuu | Psykoanalyyttinen, Sigmund Freudin hengessä |
+| XIX Aurinko | Perheterapeuttinen, Virginia Satirin hengessä |
+| XXI Maailma | Hahmoterapeuttinen (Gestalt) |
 
-Ota käyttöön oikea AI-generointi:
+Kuolema, Hirtetty mies ja miekat puuttuvat pakasta tarkoituksella.
 
-1. Hanki ilmainen API-avain: [openrouter.ai/keys](https://openrouter.ai/keys)
-2. Avaa sovellus → klikkaa oikealta ylhäältä ⚙️
-3. Liitä avain → paina **Tallenna avain**
+## Kuka vastaa?
 
-Avain tallennetaan **vain omaan selaimeesi** (localStorage).
+- **Oletus: pieni ohjelma laitteellasi.** Tunnistaa suomen sanoista aiheita ja tunteita, peilaa lauseita ja muistaa, mistä on puhuttu. Toimii ilman avainta ja ilman verkkoa.
+- **OpenRouter.** Asetukset → *Yhdistä OpenRouteriin*. Kirjautuminen luo avaimen, joten sitä ei tarvitse kopioida. Oletuksena käytetään vain tarjoajia, jotka eivät kerää keskusteluja.
+- **Oma palvelin.** Mikä tahansa OpenAI-yhteensopiva osoite, esimerkiksi Ollama. Viestit eivät lähde koneeltasi.
 
-## 📦 Tiedostot
+## Yksityisyys
 
-```
-terapia-ai-static/
-├── index.html               # Pääsovellus (self-contained)
-├── aurora-ui-library.css    # Aurora UI -tyylit
-├── aurora-ui-library.js     # Aurora UI -logiikka
-├── .nojekyll                # GitHub Pages -asetus
-└── README.md
-```
+Istunnot, asetukset ja avain tallentuvat vain selaimen localStorageen, salaamattomina. Sivu ei lataa mitään ulkopuolisilta palvelimilta. Selaimen puheentunnistus voi lähettää äänen selaimen valmistajalle.
 
-## 🛠 GitHub Pages -asennus
+Huomaa GitHub Pagesista: kaikki osoitteen `käyttäjä.github.io` alla olevat sivut jakavat saman localStoragen, joten ne voivat teknisesti lukea toistensa tiedot. Oma verkkotunnus tälle sovellukselle poistaa ongelman.
 
-### Tapa 1: docs/-kansio
+## Kehitys
 
-Siirrä nämä tiedostot reposi `docs/`-kansioon ja aktivoi GitHub Pages asetuksista: `Settings → Pages → Source: "Deploy from a branch" → docs/`.
-
-### Tapa 2: gh-pages-haara
+Ei riippuvuuksia eikä käännösvaihetta. GitHub Pages voi julkaista haaran juuren sellaisenaan.
 
 ```bash
-git checkout --orphan gh-pages
-git rm -rf .
-cp -r terapia-ai-static/* .
-git add -A
-git commit -m "TerapiaAI static version"
-git push origin gh-pages
+npm start   # http://localhost:8080
+npm test    # yksikkötestit (Node 20+)
 ```
 
-Aktivoi sitten GitHub Pages asetuksista `gh-pages`-haaralle.
+Sovellus käyttää JavaScript-moduuleja, joten `index.html` ei avaudu suoraan tiedostona, vaan tarvitsee palvelimen.
 
-## ✨ Ominaisuudet
+```
+index.html        rakenne
+css/style.css     ulkoasu ja korttien liike
+js/app.js         käyttöliittymä
+js/cards.js       korttien kuvitus (SVG)
+js/personas.js    kortit, kysymykset ja tekoälyn ohjeet
+js/kalle.js       paikallinen keskustelumoottori
+js/safety.js      kriisin tunnistus ja auttavat numerot
+js/ai.js          OpenRouter, oma palvelin ja kirjautuminen
+js/payload.js     istunto tekoälyn viestilistaksi
+js/voice.js       puheentunnistus ja ääneen lukeminen
+js/store.js       tallennus selaimeen
+sw.js             toiminta ilman verkkoa
+```
 
-- 🇫🇮 Täysin suomeksi
-- 🧠 8 terapeuttipersoonaa (Rogers, Freud, Jung, CBT, Gestalt, Existential, Satir, Linehan)
-- 🎤 Puheentunnistus (Chrome/Edge)
-- 🔊 Teksti puheeksi suomen kielellä
-- 💾 Keskustelut pysyvät selaimessa
-- 📥 Yhteenvedon lataus
-- 🎨 Aurora UI -efektit
+Kriisinumerot ovat tiedostossa `js/safety.js`. Ne on tarkistettu 23.12.2026; tarkista ne aika ajoin uudelleen.
 
-## 📄 Lisenssi
+## Lisenssit
 
 Copyright © 2025 Aurora (AI) & Infinite (Co-Author).
+
+Fontit Macondo ja Alegreya Sans: SIL Open Font License 1.1, ks. `fonts/`.
