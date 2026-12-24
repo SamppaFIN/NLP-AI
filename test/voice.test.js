@@ -4,8 +4,14 @@ import assert from 'node:assert/strict';
 const memory = new Map();
 const spoken = [];
 let voices = [];
+let device = 'ok'; // 'ok' | 'blocked' | 'stuck'
 globalThis.localStorage = { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, String(v)), removeItem: (k) => memory.delete(k) };
-globalThis.speechSynthesis = { getVoices: () => [...voices], cancel() {}, speak(u) { spoken.push(u); setTimeout(() => { u.onstart?.(); u.onend?.(); }, 1); } };
+globalThis.speechSynthesis = { getVoices: () => [...voices], cancel() {}, resume() {}, speak(u) {
+  if (u.volume === 0) return;
+  spoken.push(u);
+  if (device === 'blocked') setTimeout(() => u.onerror?.({ error: 'not-allowed' }), 1);
+  if (device === 'ok') setTimeout(() => { u.onstart?.(); u.onend?.(); }, 1);
+} };
 globalThis.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
 const played = [];
 globalThis.AudioContext = class {
@@ -25,7 +31,7 @@ const read = (text, parts = [text]) => new Promise((resolve) => {
   parts.forEach((p, i) => speaker.feed(p, i === parts.length - 1));
 });
 const connect = () => store.apiKey.set('sk-or-v1-testiavain');
-beforeEach(() => { memory.clear(); spoken.length = 0; played.length = 0; voices = [v('Microsoft Heidi'), v('Google suomi')]; });
+beforeEach(() => { device = 'ok'; memory.clear(); spoken.length = 0; played.length = 0; voices = [v('Microsoft Heidi'), v('Google suomi')]; });
 
 test('PCM kestää keskeltä näytettä katkeavan palan', () => {
   const a = pcmToFloat(Uint8Array.from([0x00, 0x40, 0xff]));
@@ -84,4 +90,29 @@ test('kun verkkoääni pettää, laite lukee kaiken ja virhe kerrotaan kerran', 
   assert.equal(errors.length, 1);
   assert.match(errors[0], /saldo/);
   assert.deepEqual(spoken.map((u) => u.text), ['Tuo kuulostaa todella raskaalta.', 'Mitä tarvitsisit nyt?']);
+});
+
+test('puhe ei jää pois hiljaa: esto, puuttuva ääni ja jumiutunut jono kerrotaan', async (t) => {
+  device = 'blocked';
+  const blocked = await read('Hei. Mitä kuuluu?');
+  assert.equal(blocked.length, 1);
+  assert.match(blocked[0], /Selain esti/);
+
+  voices = [v('Samantha', 'en-US')];
+  assert.deepEqual(await read('Hei.'), ['Laitteessasi ei ole suomenkielistä ääntä.']);
+  connect();
+  globalThis.fetch = async () => Response.json({ error: { message: 'No endpoints found matching your data policy' } }, { status: 404 });
+  const refused = await read('Tuo kuulostaa todella raskaalta.');
+  assert.equal(refused.length, 1);
+  assert.match(refused[0], /yksityisyysehtoasi.*En siis voi lukea/);
+  assert.doesNotMatch(refused[0], /Luen laitteen/);
+
+  store.apiKey.set('');
+  voices = [v('Satu')];
+  device = 'stuck';
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const waiting = read('Hei.');
+  for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  t.mock.timers.tick(5000);
+  assert.match((await waiting)[0], /ei käynnistynyt/);
 });

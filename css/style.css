@@ -113,6 +113,7 @@ body:has(#session:not([hidden])) { --sx: 66px; --sy: 116px; }
 .stage-name span { position: absolute; top: 100%; font-size: 16px; color: var(--on-soft); }
 .tools { display: flex; align-items: center; gap: 2px; }
 .tool { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 12px; border-radius: 14px; font-size: 16px; font-weight: 500; }
+.i-on, [aria-pressed="true"] .i-off { display: none; } [aria-pressed="true"] .i-on { display: block; }
 .stage .tool[aria-pressed="true"] { background: var(--ochre); color: var(--ink); }
 .talk { position: relative; background: var(--paper); display: flex; flex-direction: column; min-height: 0; }
 .log { flex: 1; overflow: hidden auto; padding: 18px var(--gutter) 14px; display: flex; flex-direction: column; gap: 22px; overscroll-behavior: contain; scrollbar-color: var(--line) transparent; mask: linear-gradient(transparent, #000 16px); }

@@ -52,8 +52,19 @@ export const canReadAloud = () => usesCloud() || deviceFinnish();
 
 // ── Verkkoäänen toisto: PCM-virta soi sitä mukaa kuin se saapuu ──
 let ctx = null;
-/** Selain sallii äänen vasta käyttäjän painalluksesta, joten tätä kutsutaan jokaisesta. */
+let primed = false;
+/**
+ * Selain sallii äänen vasta käyttäjän painalluksesta, joten tätä kutsutaan painallusten yhteydessä.
+ * iPhone estää laitteen äänen, ellei ensimmäinen puhe ala suoraan painalluksesta. Vastaus tulee
+ * vasta hetken päästä, joten lupa haetaan etukäteen äänettömällä puheella.
+ */
 export function unlockAudio() {
+  if (!primed && synth) {
+    primed = true;
+    const silent = new SpeechSynthesisUtterance(' ');
+    silent.volume = 0;
+    synth.speak(silent);
+  }
   if (!usesCloud()) return;
   ctx ??= new AudioCtx();
   if (ctx.state !== 'running') ctx.resume().catch(() => {});
@@ -77,7 +88,7 @@ const player = {
   next: 0,
   async play({ body, rate }, onStart) {
     unlockAudio();
-    for (let i = 0; ctx.state !== 'running' && i < 10; i += 1) await new Promise((r) => setTimeout(r, 50));
+    for (let i = 0; ctx.state !== 'running' && i < 30; i += 1) await new Promise((r) => setTimeout(r, 50));
     if (ctx.state !== 'running') throw new Error('Selain ei sallinut äänen toistoa');
     audioSession('playback');
     const reader = body.getReader();
@@ -132,6 +143,11 @@ const player = {
   },
 };
 
+/** Syy, joka voidaan näyttää käyttäjälle sellaisenaan. */
+export class SpeakError extends Error { name = 'SpeakError'; }
+const NO_FINNISH = 'Laitteessasi ei ole suomenkielistä ääntä.';
+const START_LIMIT = 5000; // jumiin jäänyt puhejono ei saa pysäyttää keskustelua
+
 /**
  * Lukee kasvavaa tekstiä ääneen sitä mukaa kuin se valmistuu.
  * Laitteen ääni lukee lause kerrallaan (Chrome katkaisee pitkän puheen 15 sekuntiin).
@@ -146,16 +162,34 @@ export function createSpeaker({ onStart = () => {}, onEnd = () => {}, onError = 
   let tone = {};
   let chain = Promise.resolve();
   let abort = new AbortController();
+  let told = false; // syy kerrotaan kerran vastausta kohden
+  const active = new Set(); // viite pitää puheen elossa: Chrome voi muuten hukata sen lopputapahtuman
+
+  const tell = (err) => { if (!told) { told = true; onError(err); } };
 
   const deviceSay = (segment, id) => new Promise((resolve) => {
-    if (!deviceFinnish()) { resolve(); return; }
+    if (!deviceFinnish()) { tell(new SpeakError(NO_FINNISH)); resolve(); return; }
     const u = new SpeechSynthesisUtterance(segment);
     const voice = pickVoice(tone.gender);
     if (voice) u.voice = voice;
     u.lang = 'fi-FI';
     u.rate = tone.rate ?? 1; // äänenkorkeuteen ei kosketa: se tekee puheesta metallista
-    u.onstart = () => { if (id === run) onStart(); };
-    u.onend = u.onerror = resolve;
+    const finish = (problem) => {
+      clearTimeout(limit);
+      active.delete(u);
+      if (problem && id === run) tell(new SpeakError(problem));
+      resolve();
+    };
+    const limit = setTimeout(() => { synth.cancel(); finish('Laitteen ääni ei käynnistynyt. Yritä uudelleen tai vaihda lukija asetuksista.'); }, START_LIMIT);
+    u.onstart = () => { clearTimeout(limit); if (id === run) onStart(); };
+    u.onend = () => finish();
+    u.onerror = (e) => finish({
+      canceled: '', interrupted: '',
+      'not-allowed': 'Selain esti puheen. Paina kaiutinta kahdesti, niin yritän uudelleen.',
+      'language-unavailable': NO_FINNISH, 'voice-unavailable': NO_FINNISH,
+    }[e?.error] ?? 'Laitteen ääni ei toimi juuri nyt. Voit vaihtaa lukijan asetuksista.');
+    active.add(u);
+    if (synth.paused) synth.resume();
     synth.speak(u);
   });
 
@@ -172,7 +206,8 @@ export function createSpeaker({ onStart = () => {}, onEnd = () => {}, onError = 
         try { await player.play(await audio, () => { if (id === run) onStart(); }); return; } catch (err) {
           if (id !== run) return;
           cloud = false;
-          onError(err);
+          const reason = err.name === 'AiError' ? err.message : 'Luonnollinen ääni katkesi.';
+          tell(new SpeakError(`${reason} ${deviceFinnish() ? 'Luen laitteen omalla äänellä.' : `${NO_FINNISH} En siis voi lukea tätä ääneen.`}`, { cause: err }));
         }
       }
       await player.drained();
@@ -185,6 +220,7 @@ export function createSpeaker({ onStart = () => {}, onEnd = () => {}, onError = 
       this.stop();
       tone = voiceTone;
       closed = false;
+      told = false;
       cloud = usesCloud();
       if (cloud) unlockAudio();
     },
@@ -220,7 +256,8 @@ export function createSpeaker({ onStart = () => {}, onEnd = () => {}, onError = 
       abort = new AbortController();
       chain = Promise.resolve();
       player.stop();
-      synth?.cancel();
+      // Turhaa cancel-kutsua vältetään: osa selaimista hukkaa heti sen jälkeen alkavan puheen.
+      if (active.size) { active.clear(); synth.cancel(); }
     },
   };
 }
