@@ -90,18 +90,18 @@ export const suits = {
   coin: { name: 'Kolikot', theme: 'arki ja arvot' },
 };
 
-/** Alkuperäisen sovelluksen kymmenen kysymystä. `formal` on Kallelle, joka teitittelee. */
+/** Alkuperäiset Kalle Kotipsykiatrin kysymykset. `formal` on alkuperäinen sanamuoto (Kalle teitittelee), `text` sama sinutellen. */
 export const questions = [
   { suit: 'cup', text: 'Miten voit tänään?', formal: 'Miten voitte tänään?' },
   { suit: 'coin', text: 'Mikä on tärkeintä elämässäsi juuri nyt?', formal: 'Mikä on tärkeintä elämässänne juuri nyt?' },
   { suit: 'wand', text: 'Miltä tuntuu, kun ajattelet tulevaisuutta?', formal: 'Miltä tuntuu, kun ajattelette tulevaisuutta?' },
   { suit: 'quill', text: 'Mitä haluaisit muuttaa elämässäsi?', formal: 'Mitä haluaisitte muuttaa elämässänne?' },
   { suit: 'wand', text: 'Mistä saat iloa ja energiaa?', formal: 'Mistä saatte iloa ja energiaa?' },
-  { suit: 'quill', text: 'Mikä on sinulle vaikeinta tällä hetkellä?', formal: 'Mikä on teille vaikeinta tällä hetkellä?' },
+  { suit: 'quill', text: 'Mikä on vaikeinta sinulle tällä hetkellä?', formal: 'Mikä on vaikeinta teille tällä hetkellä?' },
   { suit: 'cup', text: 'Miten koet itsesi?', formal: 'Miten koette itsenne?' },
   { suit: 'wand', text: 'Mitä unelmoit tekeväsi, jos voisit?', formal: 'Mitä unelmoitte tekevänne, jos voisitte?' },
-  { suit: 'coin', text: 'Mistä olet kiitollinen?', formal: 'Mistä olette kiitollinen?' },
-  { suit: 'cup', text: 'Millaista tukea tarvitset?', formal: 'Millaista tukea tarvitsette?' },
+  { suit: 'coin', text: 'Mistä olet kiitollinen?', formal: 'Mistä olette kiitollisia?' },
+  { suit: 'cup', text: 'Minkälaista tukea tarvitset?', formal: 'Minkälaista tukea tarvitsette?' },
 ];
 
 export const questionText = (index, personaId) => questions[index][personaId === 'kalle' ? 'formal' : 'text'];
