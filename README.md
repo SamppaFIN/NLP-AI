@@ -26,6 +26,10 @@ Kuolema, Hirtetty mies ja miekat puuttuvat pakasta tarkoituksella.
 - **OpenRouter.** Asetukset → *Yhdistä OpenRouteriin*. Kirjautuminen luo avaimen, joten sitä ei tarvitse kopioida. Oletuksena käytetään vain tarjoajia, jotka eivät kerää keskusteluja.
 - **Oma palvelin.** Mikä tahansa OpenAI-yhteensopiva osoite, esimerkiksi Ollama. Viestit eivät lähde koneeltasi.
 
+## Lukija
+
+Kun OpenRouter on yhdistetty, vastaukset luetaan luonnollisella äänellä (Gemini TTS), ja jokaisella kortilla on oma äänensä. Muuten lukee laitteen paras suomenkielinen ääni. Lukijan voi vaihtaa asetuksista. Jos verkkoääni ei vastaa, laitteen ääni jatkaa.
+
 ## Yksityisyys
 
 Istunnot, asetukset ja avain tallentuvat vain selaimen localStorageen, salaamattomina. Sivu ei lataa mitään ulkopuolisilta palvelimilta. Selaimen puheentunnistus voi lähettää äänen selaimen valmistajalle.

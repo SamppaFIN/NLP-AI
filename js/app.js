@@ -1,7 +1,7 @@
 import { DEFAULT_PERSONA, personas, questions, questionText, roman, suits, systemPrompt, SUMMARY_PROMPT } from './personas.js';
 import { backSvg, cardSvg, moodSvg, questionSvg } from './cards.js';
-import { aiReady, chat, connectUrl, currentModel, finishConnect, listModels, MODELS, parseSummary } from './ai.js';
-import { canListen, canSpeak, createListener, createSpeaker, finnishVoices, onVoicesChanged, speaksFinnish } from './voice.js';
+import { aiReady, chat, cloudReady, connectUrl, currentModel, finishConnect, listModels, MODELS, parseSummary } from './ai.js';
+import { canListen, canReadAloud, canSpeak, CLOUD_VOICES, createListener, createSpeaker, finnishVoices, isNatural, onVoicesChanged, readerChoice, unlockAudio } from './voice.js';
 import { detectCrisis, helplines } from './safety.js';
 import { localReply, localSummary } from './kalle.js';
 import { buildPayload } from './payload.js';
@@ -410,7 +410,12 @@ const speaker = createSpeaker({
     setState('idle');
     if (handsFree && !abort) listener.start({ autoStop: true });
   },
+  onError: (err) => {
+    console.error(err);
+    toast(`${err.name === 'AiError' ? err.message : 'Luonnollinen ääni katkesi.'} Luen laitteen omalla äänellä.`, { label: 'Asetukset', run: openSettings });
+  },
 });
+document.addEventListener('click', unlockAudio, true);
 
 const listener = createListener({
   onText: (text) => { $('input').value = text; fitInput(); $('input').scrollTop = $('input').scrollHeight; },
@@ -437,7 +442,7 @@ const listener = createListener({
 });
 
 function speakWhole(text) {
-  if (!canSpeak || !speaksFinnish()) {
+  if (!canReadAloud()) {
     if (handsFree) listener.start({ autoStop: true });
     return;
   }
@@ -464,7 +469,7 @@ function renderSpeak() {
 }
 $('speakToggle').onclick = () => {
   const on = !(handsFree || store.prefs.get().speak);
-  if (on && !speaksFinnish()) { toast('Laitteellasi ei ole suomenkielistä ääntä.', { label: 'Näytä ohje', run: openSettings }); return; }
+  if (on && !canReadAloud()) { toast('Laitteellasi ei ole suomenkielistä ääntä.', { label: 'Näytä ohje', run: openSettings }); return; }
   store.prefs.set({ speak: on });
   if (!on) { setHandsFree(false); speaker.stop(); if (!abort) setState('idle'); }
   renderSpeak();
@@ -613,10 +618,20 @@ function renderSettings() {
 
 function renderVoices() {
   const voices = finnishVoices();
-  $('voiceSelect').replaceChildren(new Option('Kortin mukaan', 'auto'), ...voices.map((v) => new Option(v.name, v.name)));
-  $('voiceSelect').value = voices.some((v) => v.name === store.voice.get()) ? store.voice.get() : 'auto';
-  $('voiceSelect').disabled = $('testVoiceBtn').disabled = !voices.length;
-  $('voiceHint').textContent = voices.length ? '' : 'Laitteeltasi ei löytynyt suomenkielistä ääntä.';
+  const group = (label, ...options) => { const g = el('optgroup', { label }); g.append(...options); return g; };
+  const cloud = cloudReady();
+  $('voiceSelect').replaceChildren(
+    ...(cloud ? [group('Luonnollinen ääni', new Option('Kortin oma ääni', 'cloud'), ...CLOUD_VOICES.map((v) => new Option(v.label, `cloud:${v.id}`)))] : []),
+    ...(voices.length ? [group('Laitteen ääni, ilmainen', new Option('Paras saatavilla oleva', 'device'), ...voices.map((v) => new Option(isNatural(v) ? `${v.name}, luonnollinen` : v.name, v.name)))] : []),
+  );
+  const choice = readerChoice();
+  if (cloud || voices.length) $('voiceSelect').value = choice;
+  else $('voiceSelect').append(new Option('Ei suomenkielistä ääntä', ''));
+  $('voiceSelect').disabled = $('testVoiceBtn').disabled = !cloud && !voices.length;
+  $('voiceHint').textContent = choice.startsWith('cloud')
+    ? 'Luettava teksti lähetetään OpenRouterin kautta Googlen puhemallille. Arviolta 1–3 senttiä puhutulta minuutilta OpenRouter-saldostasi.'
+    : cloud ? 'Laitteen ääni on ilmainen, mutta voi kuulostaa koneelliselta.'
+      : `${voices.length ? '' : 'Laitteeltasi ei löytynyt suomenkielistä ääntä. '}Luonnollisemman äänen saat yhdistämällä OpenRouterin yllä tai lisäämällä laitteeseen paremman äänen.`;
 }
 onVoicesChanged(renderVoices);
 
@@ -651,8 +666,8 @@ $('savePref').onchange = (e) => {
   store.prefs.set({ save: e.target.checked });
   toast(e.target.checked ? 'Istunnot tallennetaan tähän selaimeen.' : 'Uusia istuntoja ei tallenneta. Aiemmat säilyvät, kunnes poistat ne.');
 };
-$('voiceSelect').onchange = (e) => store.voice.set(e.target.value);
-$('testVoiceBtn').onclick = () => { speaker.begin(personas[persona].voice); speaker.feed('Hei. Tältä kuulostan, kun luen sinulle.', true); };
+$('voiceSelect').onchange = (e) => { store.voice.set(e.target.value); renderVoices(); };
+$('testVoiceBtn').onclick = () => { speaker.begin(personas[persona].voice); speaker.feed('Hei, tältä kuulostan, kun luen sinulle. Voit rauhassa kokeilla, mikä ääni tuntuu hyvältä.', true); };
 $('exportBtn').onclick = () => {
   const all = store.sessions();
   if (!all.length) { toast('Tallennettuja istuntoja ei ole.'); return; }

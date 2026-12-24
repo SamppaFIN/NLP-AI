@@ -103,6 +103,34 @@ export async function chat(messages, { onText = () => {}, signal } = {}) {
   return text.trim();
 }
 
+// ── Luonnollinen ääni ───────────────────────────────────────
+const SPEECH_MODEL = 'google/gemini-3.8-flash-tts';
+
+/** Verkkoääntä käytetään vain OpenRouterin kanssa: oman palvelimen käyttäjälle on luvattu, ettei mikään lähde verkkoon. */
+export const cloudReady = () => store.prefs.get().provider === 'openrouter' && store.apiKey.get().length > 10;
+
+/** Pyytää tekstin puheena. @returns {Promise<{body: ReadableStream, rate: number}>} 16-bittistä mono-PCM:ää */
+export async function speech(input, { voice, signal } = {}) {
+  let res;
+  try {
+    res = await fetch(`${OPENROUTER}/api/v1/audio/speech`, {
+      method: 'POST', signal, referrerPolicy: 'no-referrer',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${store.apiKey.get()}` },
+      body: JSON.stringify({ model: SPEECH_MODEL, input, voice, response_format: 'pcm', ...(store.prefs.get().strictPrivacy && { provider: { data_collection: 'deny' } }) }),
+    });
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+    throw new AiError('Luonnolliseen ääneen ei saada yhteyttä.', 'network');
+  }
+  if (!res.ok) {
+    const detail = (await res.json().catch(() => null))?.error?.message ?? '';
+    throw res.status === 404 || res.status === 400
+      ? new AiError(/data policy|privacy|endpoint/i.test(detail) ? 'Luonnollinen ääni ei täytä yksityisyysehtoasi.' : 'Luonnollinen ääni ei ole juuri nyt saatavilla.', res.status)
+      : explain(res.status, detail, false);
+  }
+  return { body: res.body, rate: Number(/rate=(\d+)/.exec(res.headers.get('content-type') ?? '')?.[1]) || 24000 };
+}
+
 export async function listModels() {
   const res = await fetch(`${OPENROUTER}/api/v1/models`, { referrerPolicy: 'no-referrer' });
   if (!res.ok) throw new AiError('Mallilistaa ei saatu.', res.status);
