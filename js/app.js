@@ -104,6 +104,7 @@ function renderFan() {
     const before = Number(node.dataset.d ?? d);
     node.classList.toggle('jump', Math.abs(d - before) > half); // kiertää reunalta toiselle
     node.dataset.d = d;
+    node.classList.toggle('far', Math.abs(d) > 2);
     node.style.setProperty('--d', d);
     node.setAttribute('aria-checked', String(d === 0));
     node.tabIndex = d === 0 ? 0 : -1;
@@ -143,8 +144,8 @@ function renderStart() {
   renderFan();
   $('resumeBtn').hidden = !unfinished();
   $('modeLine').replaceChildren(
-    aiReady() ? `Vastaajana tekoäly: ${modelLabel()}. ` : 'Vastaajana pieni ohjelma, joka toimii kokonaan laitteellasi. ',
-    el('button', { type: 'button', className: 'link', textContent: aiReady() ? 'Vaihda' : 'Ota tekoäly käyttöön', onclick: openSettings }),
+    aiReady() ? `Tekoäly: ${modelLabel()}. ` : 'Vastaa laitteellasi, ilman tekoälyä. ',
+    el('button', { type: 'button', className: 'link', textContent: aiReady() ? 'Vaihda' : 'Ota käyttöön', onclick: openSettings }),
   );
 }
 
@@ -242,25 +243,26 @@ function drawnCard(m, position) {
   const q = questions[m.index];
   const suit = suits[q.suit];
   const node = el('div', { className: 'drawn' },
-    el('div', { className: 'flip', svg: questionSvg(q.suit, roman(m.index + 1)) }),
-    el('div', {}, el('small', { textContent: `${suit.name}, ${suit.theme}` }), el('h2', { textContent: questionText(m.index, session.persona) })));
+    el('div', { className: 'flip', title: `${suit.name}, ${suit.theme}`, svg: questionSvg(q.suit, roman(m.index + 1)) }),
+    el('h2', { textContent: questionText(m.index, session.persona) }));
   if (position > 1 || m.index > 0) return node;
   // Ensimmäiseen kysymykseen voi vastata myös kuvalla.
-  const row = moodRow(session.persona === 'kalle' ? 'Voitte myös näyttää, miltä olonne tuntuu:' : 'Voit myös näyttää, miltä olosi tuntuu:', session.moodBefore, (level) => { session.moodBefore = level; save(); });
+  const row = moodRow(session.persona === 'kalle' ? 'Voitte myös näyttää olonne auringolla.' : 'Voit myös näyttää olosi auringolla.', session.moodBefore, (level) => { session.moodBefore = level; save(); });
   return el('div', { className: 'mood-row' }, node, row);
 }
 
 function moodRow(label, selected, onPick) {
+  const caption = el('p', { textContent: selected ? MOODS[selected - 1] : label });
   const buttons = MOODS.map((name, i) => {
-    const b = el('button', { type: 'button', svg: moodSvg(i + 1), onclick: () => { buttons.forEach((x) => x.setAttribute('aria-pressed', String(x === b))); onPick(i + 1); } });
-    b.append(el('span', { textContent: name }));
+    const b = el('button', { type: 'button', title: name, svg: moodSvg(i + 1), onclick: () => { buttons.forEach((x) => x.setAttribute('aria-pressed', String(x === b))); caption.textContent = name; onPick(i + 1); } });
+    b.setAttribute('aria-label', name);
     b.setAttribute('aria-pressed', String(selected === i + 1));
     return b;
   });
   const group = el('div', { className: 'moods' }, ...buttons);
   group.setAttribute('role', 'group');
   group.setAttribute('aria-label', label);
-  return el('div', { className: 'mood-row' }, el('p', { textContent: label }), group);
+  return el('div', { className: 'mood-pick' }, group, caption);
 }
 
 function renderDeck() {

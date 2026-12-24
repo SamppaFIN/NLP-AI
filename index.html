@@ -7,8 +7,8 @@
   <meta name="referrer" content="no-referrer">
   <title>TerapiaAI</title>
   <meta name="description" content="Suomenkielinen keskustelukumppani tarotpakan hahmoissa. Valitse kortti, puhu tai kirjoita, ja nosta kysymyksiä omaan tahtiisi.">
-  <meta name="theme-color" content="#17383d">
-  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#dcebed">
+  <meta name="color-scheme" content="light">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -41,12 +41,14 @@
         <button type="button" class="icon-btn" id="nextCard" aria-label="Seuraava kortti"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
       </div>
       <div class="actions">
-        <button type="button" class="btn primary" id="writeBtn">Aloita kirjoittaen</button>
-        <button type="button" class="btn" id="speakBtn">Aloita puhuen</button>
+        <button type="button" class="btn primary" id="writeBtn">Aloita</button>
+        <button type="button" class="btn quiet" id="speakBtn"><svg viewBox="0 0 24 24"><path d="M12 3.5a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3ZM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>Aloita puhuen</button>
       </div>
       <button type="button" class="link" id="resumeBtn" hidden>Jatka kesken jäänyttä keskustelua</button>
-      <p class="fine" id="modeLine"></p>
-      <p class="fine">Kortit ovat kuvia pohdinnan avuksi, eivät ennusteita. TerapiaAI ei korvaa ammattiapua. <button type="button" class="link" data-open="aboutDialog">Näin tietojasi käsitellään</button></p>
+      <div class="foot">
+        <p id="modeLine"></p>
+        <p>Ei korvaa ammattiapua. <button type="button" class="link" data-open="aboutDialog">Tietojesi käsittely</button></p>
+      </div>
       <noscript><p class="fine">TerapiaAI tarvitsee JavaScriptin toimiakseen.</p></noscript>
     </section>
 
@@ -55,15 +57,15 @@
       <div class="stage" id="stage" data-state="idle">
         <div class="stage-card" id="stageCard"></div>
         <p class="stage-name"><strong id="stageName"></strong><span id="stageStatus" aria-live="polite"></span></p>
+        <div class="tools">
+          <button type="button" class="tool" id="speakToggle" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5ZM15.5 9a4 4 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/></svg><span>Lue ääneen</span></button>
+          <button type="button" class="tool" id="endBtn" aria-label="Päätä istunto ja tee yhteenveto"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Päätä</span></button>
+        </div>
       </div>
       <div class="talk">
         <div class="log" id="log" role="log" aria-label="Viestit" tabindex="0"></div>
         <div class="composer">
-          <div class="tools">
-            <button type="button" class="deck" id="drawBtn"><span class="deck-pile" id="deckPile"></span><span id="drawLabel"></span></button>
-            <button type="button" class="tool" id="speakToggle" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5ZM15.5 9a4 4 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/></svg><span>Lue ääneen</span></button>
-            <button type="button" class="tool" id="endBtn" aria-label="Päätä istunto ja tee yhteenveto"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Päätä</span></button>
-          </div>
+          <button type="button" class="deck" id="drawBtn"><span class="deck-pile" id="deckPile"></span><span id="drawLabel"></span></button>
           <form id="form" class="entry">
             <label class="sr" for="input">Viestisi</label>
             <textarea id="input" rows="1" maxlength="6000" placeholder="Kirjoita vapaasti…" autocomplete="off" enterkeyhint="send"></textarea>
@@ -170,7 +172,7 @@
     <h3>Tallennus</h3>
     <p>Istunnot, asetukset ja avain ovat vain tämän selaimen muistissa. Niitä ei ole salattu, joten samaa selainta käyttävä voi lukea ne, samoin muut saman verkko-osoitteen sovellukset. Voit poistaa kaiken asetuksista.</p>
     <h3>Mitä tämä ei ole</h3>
-    <p>TerapiaAI ei ole terapiaa, lääkinnällinen laite eikä ihminen. Korttien lähestymistavat ovat saaneet vaikutteita tunnetuista terapeuteista, mutta he eivät liity sovellukseen.</p>
+    <p>TerapiaAI ei ole terapiaa, lääkinnällinen laite eikä ihminen, eikä se korvaa ammattiapua. Tarotkortit ovat kuvia pohdinnan avuksi, eivät ennusteita. Korttien lähestymistavat ovat saaneet vaikutteita tunnetuista terapeuteista, mutta he eivät liity sovellukseen.</p>
     <p class="actions"><button type="button" class="btn" data-close>Sulje</button></p>
   </dialog>
 
