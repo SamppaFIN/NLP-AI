@@ -1,4 +1,5 @@
-import { DEFAULT_PERSONA, personas, questions, questionText, roman, suits, systemPrompt, SUMMARY_PROMPT } from './personas.js';
+import { DEFAULT_PERSONA, personas, roman, suits, SUMMARY_PROMPT } from './personas.js';
+import { DEFAULT_SERIES, questionText, series, seriesOf } from './series.js';
 import { backSvg, cardSvg, moodSvg, questionSvg } from './cards.js';
 import { aiReady, chat, cloudReady, connectUrl, currentModel, finishConnect, listModels, MODELS, parseSummary } from './ai.js';
 import { canListen, canReadAloud, canSpeak, CLOUD_VOICES, createListener, createSpeaker, finnishVoices, isNatural, onVoicesChanged, readerChoice, unlockAudio } from './voice.js';
@@ -24,6 +25,7 @@ const FACE_Y = { fool: 172, hermit: 172, wheel: 174, justice: 154, temperance: 1
 const MOODS = ['Raskas', 'Vaisu', 'Siltä väliltä', 'Ihan hyvä', 'Valoisa'];
 
 let persona = Object.hasOwn(personas, store.persona.get()) ? store.persona.get() : DEFAULT_PERSONA;
+let deck = Object.hasOwn(series, store.series.get()) ? store.series.get() : DEFAULT_SERIES;
 let session = null;
 let abort = null; // käynnissä oleva vastaus
 let handsFree = false; // muutokset setHandsFreen kautta, jotta nappi pysyy tilassa mukana
@@ -104,7 +106,7 @@ function renderFan() {
     const before = Number(node.dataset.d ?? d);
     node.classList.toggle('jump', Math.abs(d - before) > half); // kiertää reunalta toiselle
     node.dataset.d = d;
-    node.classList.toggle('far', Math.abs(d) > 2);
+    node.classList.toggle('far', Math.abs(d) > 3);
     node.style.setProperty('--d', d);
     node.setAttribute('aria-checked', String(d === 0));
     node.tabIndex = d === 0 ? 0 : -1;
@@ -140,8 +142,33 @@ const modelLabel = () => {
   return `${MODELS.find((m) => m.id === id)?.label.split(':')[0] ?? id}, OpenRouter`;
 };
 
+// Kysymyspakan valinta
+const deckNote = ({ note, tel }) => (note ? [note, ...(tel ? [' ', el('a', { href: tel.href, className: 'tel', textContent: tel.number })] : [])] : []);
+function renderDeckPick() {
+  $('deckPick').replaceChildren(
+    el('span', { className: 'mini-back', svg: backSvg(deck) }),
+    el('span', {}, el('b', { textContent: series[deck].name }), series[deck].use),
+    el('span', { className: 'change', textContent: 'Vaihda' }));
+  $('deckPick').setAttribute('aria-label', `Kysymyspakka: ${series[deck].name}, ${series[deck].use.toLowerCase()}. Vaihda`);
+}
+$('deckPick').onclick = () => {
+  $('deckList').replaceChildren(...Object.entries(series).map(([id, s]) => {
+    const choice = el('button', { type: 'button', onclick: () => {
+      deck = id;
+      // Pakka voi kertoa terveydestä, joten sitä ei muisteta, jos tallennus on pois päältä.
+      if (store.prefs.get().save) store.series.set(id);
+      renderDeckPick();
+      $('deckDialog').close();
+    } }, el('span', { className: 'back', svg: backSvg(id) }), el('span', {}, el('strong', { textContent: s.name }), el('b', { textContent: s.use }), el('span', { textContent: s.about })));
+    choice.setAttribute('aria-pressed', String(id === deck));
+    return el('div', { className: 'deck-choice' }, choice, s.note ? el('p', { className: 'hint' }, ...deckNote(s)) : null);
+  }));
+  $('deckDialog').showModal();
+};
+
 function renderStart() {
   renderFan();
+  renderDeckPick();
   $('resumeBtn').hidden = !unfinished();
   $('modeLine').replaceChildren(
     aiReady() ? `Tekoäly: ${modelLabel()}. ` : 'Vastaa laitteellasi, ilman tekoälyä. ',
@@ -157,11 +184,11 @@ $('homeBtn').onclick = () => goHome();
 
 // ── Istunto ─────────────────────────────────────────────────
 function startSession(voice) {
-  session = { id: crypto.randomUUID(), persona, startedAt: Date.now(), messages: [], moodBefore: null, moodAfter: null, summary: null };
+  session = { id: crypto.randomUUID(), persona, series: deck, startedAt: Date.now(), messages: [], moodBefore: null, moodAfter: null, summary: null };
   handsFree = voice;
   // Kosketusnäytöllä kohdistus nostaisi näppäimistön kortin päälle.
   enterSession(() => { if (!voice && matchMedia('(hover: hover)').matches) $('input').focus(); });
-  const hello = personas[persona].hello;
+  const hello = series[deck].hello?.[persona === 'kalle' ? 1 : 0] ?? personas[persona].hello;
   push({ role: 'assistant', text: hello });
   const question = draw();
   if (voice || store.prefs.get().speak) speakWhole(`${hello} ${question}`);
@@ -182,6 +209,8 @@ function enterSession(after) {
   $('stageCard').innerHTML = cardSvg(p.card, p);
   $('stage').style.setProperty('--fy', FACE_Y[p.card]);
   $('stageName').textContent = p.name;
+  $('session').classList.toggle('simple', Boolean(seriesOf(session.series).simple));
+  $('deckPile').innerHTML = backSvg(session.series);
   $('log').replaceChildren();
   $('input').value = '';
   setState('idle');
@@ -233,18 +262,18 @@ const drawnCount = () => session.messages.filter((m) => m.role === 'card').lengt
 function draw() {
   const index = drawnCount();
   pinned = null;
-  if (index >= questions.length) return '';
+  if (index >= seriesOf(session.series).questions.length) return '';
   push({ role: 'card', index });
   renderDeck();
-  return questionText(index, session.persona);
+  return questionText(index, session.persona, session.series);
 }
 
 function drawnCard(m, position) {
-  const q = questions[m.index];
+  const q = seriesOf(session.series).questions[m.index];
   const suit = suits[q.suit];
-  const node = el('div', { className: 'drawn' },
+  const node = el('div', { className: 'drawn', dataset: { suit: q.suit } },
     el('div', { className: 'flip', title: `${suit.name}, ${suit.theme}`, svg: questionSvg(q.suit, roman(m.index + 1)) }),
-    el('h2', { textContent: questionText(m.index, session.persona) }));
+    el('h2', { textContent: questionText(m.index, session.persona, session.series) }));
   if (position > 1 || m.index > 0) return node;
   // Ensimmäiseen kysymykseen voi vastata myös kuvalla.
   const row = moodRow(session.persona === 'kalle' ? 'Voitte myös näyttää olonne auringolla.' : 'Voit myös näyttää olosi auringolla.', session.moodBefore, (level) => { session.moodBefore = level; save(); });
@@ -266,11 +295,10 @@ function moodRow(label, selected, onPick) {
 }
 
 function renderDeck() {
-  const left = questions.length - drawnCount();
+  const left = seriesOf(session.series).questions.length - drawnCount();
   $('drawBtn').disabled = left === 0;
   $('drawLabel').replaceChildren(left ? 'Nosta kysymys' : 'Pakka on nostettu', el('small', { textContent: left ? `${left} jäljellä` : 'Voit jatkaa vapaasti' }));
 }
-$('deckPile').innerHTML = backSvg();
 $('drawBtn').onclick = () => {
   if (abort) return;
   listener.stop(true);
@@ -318,7 +346,7 @@ async function respond({ local = !aiReady() } = {}) {
   scrollDown();
 
   const aloud = handsFree || store.prefs.get().speak;
-  if (aloud) speaker.begin(personas[current.persona].voice);
+  if (aloud) speaker.begin(voiceFor(current.persona, current.series));
   let text = '';
   const onText = (t) => {
     text = t;
@@ -336,7 +364,7 @@ async function respond({ local = !aiReady() } = {}) {
         const timer = setTimeout(resolve, 700);
         controller.signal.addEventListener('abort', () => { clearTimeout(timer); reject(new DOMException('', 'AbortError')); });
       });
-      onText(localReply(current.messages.filter((m) => m.text), current.persona));
+      onText(localReply(current.messages.filter((m) => m.text), current.persona, current.series));
     } else {
       onText(await chat(buildPayload(current, { memory: memoryFor(current) }), { onText, signal: controller.signal }));
     }
@@ -378,8 +406,9 @@ function errorNote(message) {
 }
 
 function memoryFor(current) {
-  if (!store.prefs.get().memory) return '';
-  const last = store.sessions().find((s) => s.id !== current.id && s.summary && s.startedAt < current.startedAt);
+  // Muistisairaalle ei palata viime kertaan, ja pakat pidetään erillään: samaa laitetta voi käyttää myös läheinen.
+  if (!store.prefs.get().memory || seriesOf(current.series).simple) return '';
+  const last = store.sessions().find((s) => s.id !== current.id && s.summary && seriesOf(s.series) === seriesOf(current.series) && s.startedAt < current.startedAt);
   return last ? [last.summary.brought, last.summary.surfaced, last.summary.carry].filter(Boolean).join('\n') : '';
 }
 
@@ -443,12 +472,15 @@ const listener = createListener({
   },
 });
 
+/** Kotipolussa laitteen ääni lukee hitaammin. */
+const voiceFor = (personaId, seriesId) => { const { voice } = personas[personaId]; return seriesOf(seriesId).simple ? { ...voice, rate: voice.rate * 0.88 } : voice; };
+
 function speakWhole(text) {
   if (!canReadAloud()) {
     if (handsFree) listener.start({ autoStop: true });
     return;
   }
-  speaker.begin(personas[session?.persona ?? persona].voice);
+  speaker.begin(voiceFor(session?.persona ?? persona, session?.series));
   speaker.feed(text, true);
 }
 
@@ -486,6 +518,7 @@ $('endBtn').onclick = async () => {
   show('summary');
   if (!current.summary) {
     $('summaryBy').textContent = 'Kootaan istuntoa…';
+    $('summaryNote').textContent = '';
     $('spread').replaceChildren();
     $('moodAfter').replaceChildren();
     let summary = null;
@@ -493,12 +526,12 @@ $('endBtn').onclick = async () => {
     if (aiReady()) {
       try {
         const transcript = current.messages.filter((m) => m.text).map((m) => `${m.role === 'user' ? 'Käyttäjä' : 'Keskustelukumppani'}: ${m.text}`).join('\n');
-        summary = parseSummary(await chat([{ role: 'system', content: SUMMARY_PROMPT }, { role: 'user', content: transcript }]));
+        summary = parseSummary(await chat([{ role: 'system', content: [SUMMARY_PROMPT, seriesOf(current.series).prompt].filter(Boolean).join('\n\n') }, { role: 'user', content: transcript }]));
         by = 'ai';
       } catch (err) { console.error(err); toast(`${err.message} Yhteenveto koottiin ilman tekoälyä.`); }
     }
     if (session !== current) return; // käyttäjä ehti poistua
-    current.summary = { ...(summary ?? localSummary(current.messages)), by };
+    current.summary = { ...(summary ?? localSummary(current.messages, current.series)), by };
     if (store.prefs.get().save) store.saveSession(current);
   }
   renderSummary();
@@ -517,8 +550,9 @@ function renderSummary() {
   const s = session.summary;
   const day = new Date(session.startedAt).toLocaleDateString('fi-FI', { weekday: 'long', day: 'numeric', month: 'long' });
   $('summaryBy').textContent = `${day[0].toUpperCase()}${day.slice(1)}. ${s.by === 'ai' ? 'Tekoälyn kirjoittama yhteenveto. Se voi erehtyä, joten luota omaan muistiisi.' : 'Koottu laitteellasi suoraan omista sanoistasi.'}`;
+  $('summaryNote').replaceChildren(...deckNote(seriesOf(session.series)));
   $('spread').replaceChildren(...PARTS.filter(([key]) => s[key]).map(([key, suit, title], i) =>
-    el('article', {}, el('div', {}, el('div', { className: 'emblem', svg: questionSvg(suit, roman(i + 1)) }), el('h2', { textContent: title }), el('p', { textContent: s[key] })))));
+    el('article', { dataset: { suit } }, el('div', {}, el('div', { className: 'emblem', svg: questionSvg(suit, roman(i + 1)) }), el('h2', { textContent: title }), el('p', { textContent: s[key] })))));
   $('moodAfter').replaceChildren(moodRow(session.moodBefore ? `Alussa olosi oli: ${MOODS[session.moodBefore - 1].toLowerCase()}. Entä nyt?` : 'Miltä olosi tuntuu nyt?', session.moodAfter, (level) => {
     session.moodAfter = level;
     if (store.prefs.get().save) store.saveSession(session);
@@ -535,11 +569,11 @@ function sessionText(s) {
   const p = personas[s.persona] ?? personas[DEFAULT_PERSONA];
   const mood = (v) => (v ? MOODS[v - 1] : '');
   return [
-    `TerapiaAI, ${new Date(s.startedAt).toLocaleString('fi-FI')}`, `${p.title}: ${p.name}, ${p.approach}`,
+    `TerapiaAI, ${new Date(s.startedAt).toLocaleString('fi-FI')}`, `${p.title}: ${p.name}, ${p.approach}`, `Kysymyspakka: ${seriesOf(s.series).name}`,
     s.moodBefore && `Olo alussa: ${mood(s.moodBefore)}`, s.moodAfter && `Olo lopussa: ${mood(s.moodAfter)}`, '',
     ...(s.summary ? PARTS.filter(([k]) => s.summary[k]).map(([k, , title]) => `${title.toUpperCase()}\n${s.summary[k]}\n`) : []),
     'KESKUSTELU',
-    ...s.messages.filter((m) => m.role !== 'help').map((m) => (m.role === 'card' ? `\n[${roman(m.index + 1)}] ${questionText(m.index, s.persona)}` : `${m.role === 'user' ? 'Sinä' : p.name}: ${m.text}`)),
+    ...s.messages.filter((m) => m.role !== 'help').map((m) => (m.role === 'card' ? `\n[${roman(m.index + 1)}] ${questionText(m.index, s.persona, s.series)}` : `${m.role === 'user' ? 'Sinä' : p.name}: ${m.text}`)),
   ].filter((line) => line != null && line !== false).join('\n');
 }
 
@@ -571,7 +605,7 @@ function renderHistory() {
     const when = new Date(s.startedAt).toLocaleString('fi-FI', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
     const open = el('button', { type: 'button', className: 'open', onclick: () => { $('historyDialog').close(); if (session && s.id !== session.id) leaveSession(); s.summary ? openSummary(s) : openSession(s); } },
       el('div', { svg: cardSvg(p.card, p) }),
-      el('div', {}, el('b', { textContent: when }), [p.name, s.summary ? mood : 'kesken'].filter(Boolean).join(', '), el('span', { className: 'gist', textContent: gist })));
+      el('div', {}, el('b', { textContent: when }), [p.name, seriesOf(s.series).name, s.summary ? mood : 'kesken'].filter(Boolean).join(', '), el('span', { className: 'gist', textContent: gist })));
     const remove = el('button', { type: 'button', className: 'icon-btn', title: 'Poista', svg: '<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7M10.5 11v5M13.5 11v5"/></svg>', onclick: () => {
       if (session?.id === s.id) { leaveSession(); session = null; show('start'); }
       store.deleteSession(s.id);

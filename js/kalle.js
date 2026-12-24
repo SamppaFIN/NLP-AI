@@ -2,6 +2,7 @@
 // tunnistaa suomen sanavartaloista aiheen ja tunteen, peilaa käyttäjän lauseen
 // sinä-muotoon ja muistaa, mistä on jo puhuttu. Ei tekoälyä, eikä väitä olevansa.
 
+import { seriesOf } from './series.js';
 import { personas, DEFAULT_PERSONA } from './personas.js';
 import { crisisReply, detectCrisis } from './safety.js';
 
@@ -19,7 +20,7 @@ export const topics = [
   { id: 'terveys', carry: 'Kirjoita ylös kysymykset, jotka haluat esittää seuraavalla vastaanotolla.', ref: 'terveydestä', stems: ['sairau', 'sairas', 'kipu', 'kipe', 'särky', 'lääkär', 'lääki', 'terveyt', 'diagnoo', 'syöpä'], ask: [['Miten tämä on muuttanut arkeasi?', 'Miten tämä on muuttanut arkeanne?'], ['Mitä toivoisit, että muut tietäisivät siitä, millaista tämä on?', 'Mitä toivoisitte, että muut tietäisivät siitä, millaista tämä on?']] },
   { id: 'itsetunto', carry: 'Kun arvostelet itseäsi, kokeile sanoa sama ystävälle. Muuttuuko sävy?', ref: 'siitä, miten näet itsesi', refFormal: 'siitä, miten näette itsenne', stems: ['huono ihminen', 'arvoton', 'epäonnistu', 'en riitä', 'en kelpaa', 'häpe', 'itsetun', 'itseluot', 'tyhmä', 'ruma', 'syyllisy', 'riittämät'], ask: [['Kenen mittapuulla arvioit itseäsi?', 'Kenen mittapuulla arvioitte itseänne?'], ['Mitä sanoisit ystävälle, joka puhuisi itsestään noin?', 'Mitä sanoisitte ystävälle, joka puhuisi itsestään noin?']] },
   { id: 'tulevaisuus', carry: 'Valitse unelmastasi pala, jonka ehtii tehdä viidessätoista minuutissa.', ref: 'tulevaisuudesta', stems: ['tulevais', 'unelm', 'haave', 'suunnitel', 'tavoit', 'muutos', 'muutta'], ask: [['Mikä olisi ensimmäinen merkki siitä, että olet menossa oikeaan suuntaan?', 'Mikä olisi ensimmäinen merkki siitä, että olette menossa oikeaan suuntaan?'], ['Mikä siinä houkuttaa, ja mikä pelottaa?', 'Mikä siinä houkuttaa, ja mikä pelottaa?']] },
-  { id: 'menneisyys', carry: 'Kirjoita pari riviä itsellesi siihen aikaan, josta puhuit.', ref: 'menneestä', stems: ['lapsuu', 'mennei', 'muisto', 'muista', 'silloin kun olin', 'nuorena', 'pienenä'], ask: [['Miten se vaikuttaa sinuun tänään?', 'Miten se vaikuttaa teihin tänään?'], ['Mitä olisit silloin tarvinnut?', 'Mitä olisitte silloin tarvinnut?']] },
+  { id: 'menneisyys', carry: 'Kirjoita pari riviä itsellesi siihen aikaan, josta puhuit.', ref: 'menneestä', stems: ['lapsuu', 'mennei', 'muisto', 'muistan', 'muistele', 'silloin kun olin', 'nuorena', 'pienenä'], ask: [['Miten se vaikuttaa sinuun tänään?', 'Miten se vaikuttaa teihin tänään?'], ['Mitä olisit silloin tarvinnut?', 'Mitä olisitte silloin tarvinnut?']] },
 ];
 
 /** Tunteet: `word` sopii muotoon "Tässä kuuluu …". */
@@ -30,9 +31,9 @@ export const feelings = [
   { word: 'pelkoa', stems: ['pelko', 'pelkä', 'pelot', 'kauhu', 'huolest', 'huoli', 'huole'] },
   { word: 'väsymystä', stems: ['väsy', 'uupu', 'poikki', 'voimaton'] },
   { word: 'alakuloa', stems: ['masen', 'alakul', 'toivoton', 'tyhjä', 'lamaan', 'synk'] },
-  { word: 'iloa', stems: ['ilo', 'onnelli', 'innostu', 'nauti', 'hauska', 'rakastan', 'ihana', 'mahtava'] },
-  { word: 'kiitollisuutta', stems: ['kiitolli', 'onnekas', 'arvostan'] },
-  { word: 'helpotusta', stems: ['helpott', 'helpotu', 'rauhalli', 'levollis'] },
+  { word: 'iloa', light: true, stems: ['ilo', 'onnelli', 'innostu', 'nauti', 'hauska', 'rakastan', 'ihana', 'mahtava'] },
+  { word: 'kiitollisuutta', light: true, stems: ['kiitolli', 'onnekas', 'arvostan'] },
+  { word: 'helpotusta', light: true, stems: ['helpott', 'helpotu', 'rauhalli', 'levollis'] },
 ];
 
 const lower = (t) => t.toLowerCase().normalize('NFC');
@@ -109,7 +110,7 @@ function fresh(options, said) {
 /**
  * @param {{role: 'user'|'assistant', text: string}[]} messages viimeisin on käyttäjän
  */
-export function localReply(messages, personaId = DEFAULT_PERSONA) {
+export function localReply(messages, personaId = DEFAULT_PERSONA, seriesId) {
   const persona = personas[personaId] ?? personas[DEFAULT_PERSONA];
   const formal = personaId === 'kalle';
   const f = formal ? 1 : 0;
@@ -117,6 +118,8 @@ export function localReply(messages, personaId = DEFAULT_PERSONA) {
   const said = messages.filter((m) => m.role === 'assistant').map((m) => m.text);
   const text = mine.at(-1) ?? '';
   const turn = mine.length;
+  const deck = seriesOf(seriesId);
+  const pick = (pairs) => fresh(pairs.map((pair) => pair[f]), said);
 
   const crisis = detectCrisis(text);
   if (crisis) return crisisReply[crisis];
@@ -126,8 +129,10 @@ export function localReply(messages, personaId = DEFAULT_PERSONA) {
       ? 'En ole ihminen enkä edes tekoäly. Olen pieni ohjelma, joka poimii sananne ja kysyy niistä lisää. Vaivaako se teitä?'
       : 'En ole ihminen. Tässä tilassa en ole edes tekoäly, vaan pieni ohjelma, joka poimii sanojasi ja kysyy niistä lisää. Miltä se tuntuu?';
   }
+  if (deck.unsure && words(text).length <= 5 && /\b(en|ei) (\S+ )?(tiedä|tiiä|muista|osaa sanoa)(?!a)/.test(lower(text))) return pick(deck.unsure);
+  if (deck.simple) return pick(findFeelings(text).some((x) => !x.light) ? deck.comfort : deck.open);
   if (words(text).length <= 1 && !findTopics(text).length && !findFeelings(text).length) {
-    return fresh(formal
+    return deck.short ? pick(deck.short) : fresh(formal
       ? ['Sanoitte sen kovin lyhyesti. Mitä sen takana on?', 'Yksi sana kertoo jo jotain. Entä seuraava?', 'Voitte ottaa aikaa. Minulla ei ole kiire.']
       : ['Lyhyt vastaus on ihan hyvä vastaus. Mitä sen takana on?', 'Voit ottaa aikaa. Mikä tulee mieleen seuraavaksi?', 'Ei tarvitse löytää oikeita sanoja. Mistä voisit aloittaa?'], said);
   }
@@ -151,14 +156,15 @@ export function localReply(messages, personaId = DEFAULT_PERSONA) {
     const back = `Aiemmin puhu${formal ? 'itte' : 'it'} ${(formal && earlier.refFormal) || earlier.ref}. Liittyykö tämä siihen?`;
     if (!said.some((s) => s.includes(back))) return [...lead, back].join(' ');
   }
-  return [...lead, fresh(persona.open, said)].join(' ');
+  return [...lead, deck.open ? pick(deck.open) : fresh(persona.open, said)].join(' ');
 }
 
 // ── Yhteenveto käyttäjän omista sanoista ────────────────────
 const list = (items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} ja ${items.at(-1)}`);
 
 /** Kolmen kortin yhteenveto. Kertoo vain sen, mitä sanoista voi laskea. */
-export function localSummary(messages) {
+export function localSummary(messages, seriesId) {
+  const deck = seriesOf(seriesId);
   const mine = messages.filter((m) => m.role === 'user' && !m.skipped).map((m) => m.text);
   if (!mine.length) return null;
   const count = (finder, key) => {
@@ -174,10 +180,10 @@ export function localSummary(messages) {
 
   return {
     brought: [
-      found.length ? `Puhuit ${list(found)}.` : 'Toit mukanasi ajatuksia, jotka eivät mahtuneet yhteen aiheeseen.',
+      found.length ? `Puhuit ${list(found)}.` : deck.brought ?? 'Toit mukanasi ajatuksia, jotka eivät mahtuneet yhteen aiheeseen.',
       felt.length ? `Sanoissasi oli ${list(felt)}.` : '',
     ].filter(Boolean).join(' '),
     surfaced: `Pisimmin pysähdyit tähän: ”${quote}”`,
-    carry: lastTopic?.carry ?? 'Valitse yksi lause, jonka sanoit tänään, ja katso sitä uudelleen huomenna. Pitääkö se yhä paikkansa?',
+    carry: (!deck.simple && lastTopic?.carry) || deck.carry || 'Valitse yksi lause, jonka sanoit tänään, ja katso sitä uudelleen huomenna. Pitääkö se yhä paikkansa?',
   };
 }

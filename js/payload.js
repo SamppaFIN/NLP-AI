@@ -1,4 +1,5 @@
-import { questionText, systemPrompt } from './personas.js';
+import { systemPrompt } from './personas.js';
+import { questionText, seriesOf } from './series.js';
 import { detectCrisis } from './safety.js';
 
 const MAX_MESSAGES = 60;
@@ -12,7 +13,7 @@ export function buildPayload(session, { memory = '' } = {}) {
   for (const m of session.messages) {
     if (m.role === 'help') continue;
     const role = m.role === 'user' ? 'user' : 'assistant';
-    const content = m.role === 'card' ? questionText(m.index, session.persona) : m.text;
+    const content = m.role === 'card' ? questionText(m.index, session.persona, session.series) : m.text;
     if (turns.at(-1)?.role === role) turns.at(-1).content += `\n\n${content}`;
     else turns.push({ role, content });
   }
@@ -22,7 +23,7 @@ export function buildPayload(session, { memory = '' } = {}) {
   const card = session.messages.findLast((m) => m.role === 'card');
   const crisis = session.messages.filter((m) => m.role === 'user').slice(-3).some((m) => detectCrisis(m.text));
   return [
-    { role: 'system', content: systemPrompt(session.persona, { question: card ? questionText(card.index, session.persona) : '', memory, crisis }) },
+    { role: 'system', content: systemPrompt(session.persona, { question: card ? questionText(card.index, session.persona, session.series) : '', memory, crisis, deck: seriesOf(session.series) }) },
     ...recent,
   ];
 }

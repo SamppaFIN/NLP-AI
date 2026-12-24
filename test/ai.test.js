@@ -6,7 +6,8 @@ globalThis.localStorage = { getItem: (k) => memory.get(k) ?? null, setItem: (k, 
 const { aiReady, chat, connectUrl, currentModel, finishConnect, MODELS, parseSummary, readSse } = await import('../js/ai.js');
 const { buildPayload } = await import('../js/payload.js');
 const { store } = await import('../js/store.js');
-const { questions, personas } = await import('../js/personas.js');
+const { personas } = await import('../js/personas.js');
+const { series } = await import('../js/series.js');
 
 const stream = (...chunks) => new ReadableStream({ start(c) { for (const x of chunks) c.enqueue(new TextEncoder().encode(x)); c.close(); } });
 const piece = (content) => `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`;
@@ -87,7 +88,7 @@ test('viestilista kantaa koko istunnon, alkaa käyttäjästä ja vuorottelee', (
   assert.equal(system.role, 'system');
   assert.match(system.content, /Puhuit työstä\./);
   assert.match(system.content, /merkkejä kriisistä/);
-  assert.ok(system.content.includes(questions[1].text));
+  assert.ok(system.content.includes(series.peili.questions[1].text));
   assert.deepEqual(turns.map((t) => t.role), ['user', 'assistant', 'user', 'assistant', 'user']);
   assert.ok(turns.some((t) => t.content.includes('Aino')));
 });

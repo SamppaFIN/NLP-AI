@@ -7,7 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <title>TerapiaAI</title>
   <meta name="description" content="Suomenkielinen keskustelukumppani tarotpakan hahmoissa. Valitse kortti, puhu tai kirjoita, ja nosta kysymyksiä omaan tahtiisi.">
-  <meta name="theme-color" content="#dcebed">
+  <meta name="theme-color" content="#205059">
   <meta name="color-scheme" content="light">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -20,7 +20,7 @@
   <header class="top">
     <button class="brand" id="homeBtn" type="button" aria-label="TerapiaAI, etusivulle">TerapiaAI</button>
     <nav aria-label="Päävalikko">
-      <button type="button" class="help-btn" data-open="crisisDialog">Kriisiapu</button>
+      <button type="button" class="help-btn" data-open="crisisDialog"><span>Kriisiapu</span></button>
       <button type="button" class="icon-btn" id="historyBtn" aria-label="Aiemmat istunnot" title="Aiemmat istunnot"><svg viewBox="0 0 24 24"><path d="M7 3h11a1 1 0 0 1 1 1v13M5 6h10a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1ZM8 11h4M8 15h4"/></svg></button>
       <button type="button" class="icon-btn" id="settingsBtn" aria-label="Asetukset" title="Asetukset"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg></button>
     </nav>
@@ -31,6 +31,7 @@
     <section id="start" aria-labelledby="startTitle">
       <h1 id="startTitle">Kuka kuuntelee sinua tänään?</h1>
       <div class="fan" id="fan" role="radiogroup" aria-label="Valitse terapeuttikortti"></div>
+      <div class="sheet">
       <div class="chosen">
         <button type="button" class="icon-btn" id="prevCard" aria-label="Edellinen kortti"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
         <div aria-live="polite">
@@ -40,6 +41,7 @@
         </div>
         <button type="button" class="icon-btn" id="nextCard" aria-label="Seuraava kortti"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
       </div>
+      <button type="button" class="deck-pick" id="deckPick"></button>
       <div class="actions">
         <button type="button" class="btn primary" id="writeBtn">Aloita</button>
         <button type="button" class="btn quiet" id="speakBtn"><svg viewBox="0 0 24 24"><path d="M12 3.5a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3ZM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>Aloita puhuen</button>
@@ -48,6 +50,7 @@
       <div class="foot">
         <p id="modeLine"></p>
         <p>Ei korvaa ammattiapua. <button type="button" class="link" data-open="aboutDialog">Tietojesi käsittely</button></p>
+      </div>
       </div>
       <noscript><p class="fine">TerapiaAI tarvitsee JavaScriptin toimiakseen.</p></noscript>
     </section>
@@ -81,6 +84,7 @@
       <h1 id="summaryTitle">Kolme korttia mukaan</h1>
       <p class="fine" id="summaryBy"></p>
       <div class="spread" id="spread"></div>
+      <p class="fine" id="summaryNote"></p>
       <div id="moodAfter" class="mood-after"></div>
       <div class="actions">
         <button type="button" class="btn primary" id="newBtn">Uusi istunto</button>
@@ -95,6 +99,13 @@
     <h2 id="crisisTitle">Apua heti</h2>
     <p>Sinun ei tarvitse olla varma, onko tilanne tarpeeksi vakava. Saat ottaa yhteyttä joka tapauksessa.</p>
     <div id="crisisList"></div>
+    <p class="actions"><button type="button" class="btn" data-close>Sulje</button></p>
+  </dialog>
+
+  <!-- Kysymyspakat -->
+  <dialog id="deckDialog" aria-labelledby="deckTitle">
+    <h2 id="deckTitle">Valitse kysymykset</h2>
+    <div id="deckList"></div>
     <p class="actions"><button type="button" class="btn" data-close>Sulje</button></p>
   </dialog>
 
@@ -166,7 +177,7 @@
     <h3>Ilman tekoälyä</h3>
     <p>Vastaukset tuottaa pieni ohjelma, joka toimii kokonaan selaimessasi. Se tunnistaa sanoistasi aiheita ja tunteita (tätä kutsutaan luonnollisen kielen käsittelyksi, NLP) ja peilaa niitä takaisin. Kirjoittamasi teksti ei lähde laitteeltasi.</p>
     <h3>Tekoälyn kanssa</h3>
-    <p>Viestisi lähetetään OpenRouterin kautta valitsemasi tekoälymallin tarjoajalle. Oletuksena käytetään vain tarjoajia, jotka ilmoittavat, etteivät kerää keskusteluja. Jos käytät omaa palvelinta, viestit menevät vain sinne.</p>
+    <p>Viestisi ja valitsemasi kysymyspakka lähetetään OpenRouterin kautta valitsemasi tekoälymallin tarjoajalle. Oletuksena käytetään vain tarjoajia, jotka ilmoittavat, etteivät kerää keskusteluja. Jos käytät omaa palvelinta, viestit menevät vain sinne.</p>
     <h3>Puhe</h3>
     <p>Puheentunnistuksen hoitaa selain. Esimerkiksi Chrome lähettää äänen Googlelle tekstiksi muutettavaksi. Kirjoittaminen on yksityisempi tapa. Jos kuuntelet vastaukset luonnollisella äänellä, luettava teksti lähetetään OpenRouterin kautta Googlen puhemallille. Laitteen omaa ääntä käytettäessä näin ei yleensä tapahdu.</p>
     <h3>Tallennus</h3>

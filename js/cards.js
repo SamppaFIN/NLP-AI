@@ -258,13 +258,13 @@ export function questionSvg(suit, numeral) {
 }
 
 /** Kortin selkä: revontulet ja kahdeksansakarainen tähti. */
-export function backSvg() {
+export function backSvg(deck = 'peili') {
   const id = `b${++uid}`;
   const band = (y, c) => `<path d="M0 ${y}Q30 ${y - 26} 60 ${y}T120 ${y}V${y + 13}Q90 ${y + 39} 60 ${y + 13}T0 ${y + 13}Z" fill="${c}"/>`;
   const half = `${band(16, C.sky)}${band(36, C.sage)}${band(56, C.ochre)}`;
   return `<svg class="card-svg" viewBox="0 0 120 190" aria-hidden="true" focusable="false">
     <rect width="120" height="190" rx="10" fill="${C.bone}"/><clipPath id="${id}"><rect x="8" y="8" width="104" height="174" rx="4"/></clipPath>
-    <g clip-path="url(#${id})"><rect width="120" height="190" fill="${C.redDark}"/>${half}<g transform="rotate(180 60 95)">${half}</g>
+    <g clip-path="url(#${id})"><rect width="120" height="190" fill="${{ peili: C.redDark, kajo: C.night, kotipolku: C.sageDark }[deck]}"/>${half}<g transform="rotate(180 60 95)">${half}</g>
     ${star(60, 95, 8, 32, 14, C.bone, 0, s(2))}<circle cx="60" cy="95" r="8" fill="${C.red}" ${s(2)}/></g>
     <rect x="8" y="8" width="104" height="174" rx="4" fill="none" ${s(2)}/></svg>`;
 }

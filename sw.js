@@ -1,7 +1,7 @@
 // Verkko ensin, välimuisti varalla: sovellus päivittyy heti ja toimii silti ilman verkkoa.
 const CACHE = 'terapiaai-v2';
 const FILES = ['./', 'css/style.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
-  ...['app', 'ai', 'cards', 'kalle', 'payload', 'personas', 'safety', 'store', 'voice'].map((f) => `js/${f}.js`),
+  ...['app', 'ai', 'cards', 'kalle', 'payload', 'personas', 'safety', 'series', 'store', 'voice'].map((f) => `js/${f}.js`),
   ...['macondo-400', 'alegreya-sans-400', 'alegreya-sans-400-italic', 'alegreya-sans-500', 'alegreya-sans-700'].map((f) => `fonts/${f}.woff2`)];
 
 self.addEventListener('install', (e) => {

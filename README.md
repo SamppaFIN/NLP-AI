@@ -20,6 +20,18 @@ TerapiaAI ei ole terapiaa eikä korvaa ammattiapua. Kortit ovat kuvia pohdinnan 
 
 Kuolema, Hirtetty mies ja miekat puuttuvat pakasta tarkoituksella.
 
+## Kysymyspakat
+
+Jokaisessa pakassa on kymmenen kysymystä. Kalle kysyy ne teititellen, muut sinutellen.
+
+| Pakka | Kenelle | Millaisia kysymyksiä |
+| --- | --- | --- |
+| Peili | Yleinen | Kallen alkuperäiset. `test/questions.test.js` lukitsee sanamuodot. |
+| Kajo | Kun mieli on maassa | Pieniä ja konkreettisia. Ei kysytä syitä, unelmia eikä kiitollisuutta. |
+| Kotipolku | Kun muisti on hauras, yksin tai läheisen kanssa | Aistit, mieltymykset ja tämä hetki. Mikään ei testaa muistia. Isompi teksti ja hitaampi puhe. |
+
+Pakka ohjaa myös vastauksia, sekä paikallisia että tekoälyn. Pakat eivät ole hoitoa eikä niitä ole arvioinut terveydenhuollon ammattilainen.
+
 ## Kuka vastaa?
 
 - **Oletus: pieni ohjelma laitteellasi.** Tunnistaa suomen sanoista aiheita ja tunteita, peilaa lauseita ja muistaa, mistä on puhuttu. Toimii ilman avainta ja ilman verkkoa.
@@ -52,7 +64,8 @@ index.html        rakenne
 css/style.css     ulkoasu ja korttien liike
 js/app.js         käyttöliittymä
 js/cards.js       korttien kuvitus (SVG)
-js/personas.js    kortit, kysymykset ja tekoälyn ohjeet
+js/personas.js    kortit ja tekoälyn ohjeet
+js/series.js      kysymyspakat
 js/kalle.js       paikallinen keskustelumoottori
 js/safety.js      kriisin tunnistus ja auttavat numerot
 js/ai.js          OpenRouter, oma palvelin ja kirjautuminen

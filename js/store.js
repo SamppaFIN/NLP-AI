@@ -2,7 +2,7 @@
 // versiossa, joten vanhat asetukset siirtyvät mukana.
 
 const K = {
-  apiKey: 'terapia_ai_api_key', model: 'terapia_ai_model', persona: 'terapia_ai_persona', voice: 'terapia_ai_voice',
+  apiKey: 'terapia_ai_api_key', model: 'terapia_ai_model', persona: 'terapia_ai_persona', series: 'terapia_ai_series', voice: 'terapia_ai_voice',
   history: 'terapia_ai_history', prefs: 'terapia_ai_prefs', pkce: 'terapia_ai_pkce',
 };
 
@@ -16,7 +16,7 @@ const field = (key) => ({ get: () => get(key) ?? '', set: (v) => set(key, v) });
 export const DEFAULT_PREFS = { provider: 'openrouter', localUrl: 'http://localhost:11434/v1', localModel: '', strictPrivacy: true, save: true, memory: true, speak: false };
 
 export const store = {
-  apiKey: field(K.apiKey), model: field(K.model), persona: field(K.persona), voice: field(K.voice),
+  apiKey: field(K.apiKey), model: field(K.model), persona: field(K.persona), series: field(K.series), voice: field(K.voice),
   prefs: {
     get: () => ({ ...DEFAULT_PREFS, ...read(K.prefs, {}) }),
     set: (patch) => set(K.prefs, JSON.stringify({ ...store.prefs.get(), ...patch })),

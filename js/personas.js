@@ -90,22 +90,6 @@ export const suits = {
   coin: { name: 'Kolikot', theme: 'arki ja arvot' },
 };
 
-/** Alkuperäiset Kalle Kotipsykiatrin kysymykset. `formal` on alkuperäinen sanamuoto (Kalle teitittelee), `text` sama sinutellen. */
-export const questions = [
-  { suit: 'cup', text: 'Miten voit tänään?', formal: 'Miten voitte tänään?' },
-  { suit: 'coin', text: 'Mikä on tärkeintä elämässäsi juuri nyt?', formal: 'Mikä on tärkeintä elämässänne juuri nyt?' },
-  { suit: 'wand', text: 'Miltä tuntuu, kun ajattelet tulevaisuutta?', formal: 'Miltä tuntuu, kun ajattelette tulevaisuutta?' },
-  { suit: 'quill', text: 'Mitä haluaisit muuttaa elämässäsi?', formal: 'Mitä haluaisitte muuttaa elämässänne?' },
-  { suit: 'wand', text: 'Mistä saat iloa ja energiaa?', formal: 'Mistä saatte iloa ja energiaa?' },
-  { suit: 'quill', text: 'Mikä on vaikeinta sinulle tällä hetkellä?', formal: 'Mikä on vaikeinta teille tällä hetkellä?' },
-  { suit: 'cup', text: 'Miten koet itsesi?', formal: 'Miten koette itsenne?' },
-  { suit: 'wand', text: 'Mitä unelmoit tekeväsi, jos voisit?', formal: 'Mitä unelmoitte tekevänne, jos voisitte?' },
-  { suit: 'coin', text: 'Mistä olet kiitollinen?', formal: 'Mistä olette kiitollisia?' },
-  { suit: 'cup', text: 'Minkälaista tukea tarvitset?', formal: 'Minkälaista tukea tarvitsette?' },
-];
-
-export const questionText = (index, personaId) => questions[index][personaId === 'kalle' ? 'formal' : 'text'];
-
 export const roman = (n) => ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][n] ?? String(n);
 
 const COMMON = `Olet keskustelukumppani TerapiaAI-sovelluksessa. Olet tekoäly, et ihminen, et laillistettu terapeutti etkä kukaan esikuvana mainittu henkilö. Jos sinulta kysytään tästä, vastaa suoraan ja lyhyesti.
@@ -123,11 +107,12 @@ Turvallisuus menee kaiken muun edelle:
 - Jos käyttäjä puhuu itsemurhasta, itsensä vahingoittamisesta tai välittömästä vaarasta, luovu tyylistäsi. Ota asia vakavasti, kysy suoraan, onko hän turvassa juuri nyt, ja kerro: hätänumero 112 ja MIELI Kriisipuhelin 09 2525 0111 (ympäri vuorokauden). Lähisuhdeväkivallassa kerro Nollalinja 116 016.
 - Älä koskaan kuvaile tai vertaile itsensä vahingoittamisen keinoja.`;
 
-export function systemPrompt(personaId, { question = '', memory = '', crisis = false } = {}) {
+export function systemPrompt(personaId, { question = '', memory = '', crisis = false, deck = {} } = {}) {
   const p = personas[personaId] ?? personas[DEFAULT_PERSONA];
   return [
     COMMON,
     `Lähestymistapasi (${p.name}, ${p.approach}): ${p.method}`,
+    deck.prompt && `Käyttäjä valitsi kysymyspakan ${deck.name}. Nämä ohjeet menevät tyylisi edelle, turvallisuusohje menee kaiken edelle: ${deck.prompt}`,
     question && `Käyttäjä nosti pakasta viimeksi kysymyksen: "${question}" Se on lähtökohta, ei pakko: seuraa sitä, mihin käyttäjä vie. Älä keksi pakan seuraavaa kysymystä itse.`,
     memory && `Muistiinpanosi edelliseltä kerralta (viittaa niihin vain, kun se on luontevaa):\n${memory}`,
     crisis && 'TÄRKEÄÄ: käyttäjän viestissä on merkkejä kriisistä. Noudata turvallisuusohjetta nyt.',
