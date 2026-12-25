@@ -55,6 +55,7 @@ Ei riippuvuuksia eikä käännösvaihetta. GitHub Pages voi julkaista haaran juu
 ```bash
 npm start   # http://localhost:8080
 npm test    # yksikkötestit (Node 20+)
+npm run eval  # kriisintunnistuksen mittaus
 ```
 
 Sovellus käyttää JavaScript-moduuleja, joten `index.html` ei avaudu suoraan tiedostona, vaan tarvitsee palvelimen.
@@ -68,12 +69,28 @@ js/personas.js    kortit ja tekoälyn ohjeet
 js/series.js      kysymyspakat
 js/kalle.js       paikallinen keskustelumoottori
 js/safety.js      kriisin tunnistus ja auttavat numerot
+eval/             kriisintunnistuksen esimerkit ja mittaus
 js/ai.js          OpenRouter, oma palvelin ja kirjautuminen
 js/payload.js     istunto tekoälyn viestilistaksi
 js/voice.js       puheentunnistus ja ääneen lukeminen
 js/store.js       tallennus selaimeen
 sw.js             toiminta ilman verkkoa
 ```
+
+### Kriisintunnistuksen mittaus
+
+Tunnistus on sääntöpohjainen ja toimii laitteella. `npm run eval` ajaa sen 288 esimerkkilauseella ja kertoo, montako hätäviestiä jäi huomaamatta ja montako hälytystä oli turhia. `npm test` kaatuu, jos tulos heikkenee.
+
+| 25.12.2026 | Ennen | Nyt |
+| --- | --- | --- |
+| Hätä tunnistettu, kehitysjoukko | 30/138 | 135/138 |
+| Hätä tunnistettu, testijoukko | 6/30 | 11/30 |
+| Turha hälytys, molemmat joukot | 13/120 | 1/120 |
+
+**Testijoukon luku on se, johon kannattaa luottaa.** Säännöt on tehty kehitysjoukon lauseilla, joten ne osaavat ne lähes ulkoa. Testijoukossa on uusia ja usein epäsuoria viestejä, ja niistä suurin osa jää yhä huomaamatta. Sääntöihin ei siksi saa luottaa ainoana turvana.
+
+- Älä säädä sääntöjä testijoukon lauseilla. Jos käytät niitä oppimiseen, siirrä ne kehitysjoukkoon ja kirjoita uusi testijoukko.
+- Esimerkit on kirjoittanut tekoäly, eivätkä ne ole oikeiden ihmisten viestejä. Terveydenhuollon ammattilainen ei ole tarkistanut niitä.
 
 Kriisinumerot ovat tiedostossa `js/safety.js`. Ne on tarkistettu 23.12.2026; tarkista ne aika ajoin uudelleen.
 
