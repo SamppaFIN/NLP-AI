@@ -178,7 +178,7 @@ function renderStart() {
 
 $('writeBtn').onclick = () => startSession(false);
 $('speakBtn').hidden = !canListen;
-$('speakBtn').onclick = () => startSession(true);
+$('speakBtn').onclick = () => { unlockAudio(); startSession(true); };
 $('resumeBtn').onclick = () => { const s = unfinished(); if (s) openSession(s); };
 $('homeBtn').onclick = () => goHome();
 
@@ -442,11 +442,11 @@ const speaker = createSpeaker({
     if (handsFree && !abort) listener.start({ autoStop: true });
   },
   onError: (err) => {
-    console.error(err);
-    toast(`${err.name === 'AiError' ? err.message : 'Luonnollinen ääni katkesi.'} Luen laitteen omalla äänellä.`, { label: 'Asetukset', run: openSettings });
+    console.warn(err.message, err.cause ?? '');
+    toast(err.message, { label: 'Asetukset', run: openSettings });
   },
 });
-document.addEventListener('click', unlockAudio, true);
+for (const type of ['click', 'keydown']) document.addEventListener(type, () => { if (handsFree || store.prefs.get().speak) unlockAudio(); }, true);
 
 const listener = createListener({
   onText: (text) => { $('input').value = text; fitInput(); $('input').scrollTop = $('input').scrollHeight; },
@@ -477,6 +477,7 @@ const voiceFor = (personaId, seriesId) => { const { voice } = personas[personaId
 
 function speakWhole(text) {
   if (!canReadAloud()) {
+    toast('Laitteessasi ei ole suomenkielistä ääntä, joten en voi lukea ääneen.', { label: 'Näytä ohje', run: openSettings });
     if (handsFree) listener.start({ autoStop: true });
     return;
   }
@@ -507,7 +508,11 @@ $('speakToggle').onclick = () => {
   store.prefs.set({ speak: on });
   if (!on) { setHandsFree(false); speaker.stop(); if (!abort) setState('idle'); }
   renderSpeak();
-  toast(on ? 'Vastaukset luetaan ääneen.' : 'Vastauksia ei enää lueta ääneen.');
+  if (!on) { toast('Vastauksia ei enää lueta ääneen.'); return; }
+  // Luetaan viimeisin heti: ääni kuuluu saman tien, ja iPhone sallii puheen tästä painalluksesta.
+  unlockAudio();
+  const last = session.messages.findLast((m) => m.role === 'assistant' || m.role === 'card');
+  if (last && !abort) speakWhole(last.role === 'card' ? questionText(last.index, session.persona, session.series) : last.text);
 };
 
 // ── Yhteenveto ──────────────────────────────────────────────
@@ -703,7 +708,12 @@ $('savePref').onchange = (e) => {
   toast(e.target.checked ? 'Istunnot tallennetaan tähän selaimeen.' : 'Uusia istuntoja ei tallenneta. Aiemmat säilyvät, kunnes poistat ne.');
 };
 $('voiceSelect').onchange = (e) => { store.voice.set(e.target.value); renderVoices(); };
-$('testVoiceBtn').onclick = () => { speaker.begin(personas[persona].voice); speaker.feed('Hei, tältä kuulostan, kun luen sinulle. Voit rauhassa kokeilla, mikä ääni tuntuu hyvältä.', true); };
+$('testVoiceBtn').onclick = () => {
+  unlockAudio();
+  const choice = readerChoice();
+  toast(`Lukijana ${choice.startsWith('cloud') ? 'luonnollinen ääni' : 'laitteen oma ääni'}. Jos et kuule mitään, tarkista äänenvoimakkuus ja se, ettei puhelin ole äänettömällä.`);
+  speaker.begin(personas[persona].voice); speaker.feed('Hei, tältä kuulostan, kun luen sinulle. Voit rauhassa kokeilla, mikä ääni tuntuu hyvältä.', true);
+};
 $('exportBtn').onclick = () => {
   const all = store.sessions();
   if (!all.length) { toast('Tallennettuja istuntoja ei ole.'); return; }
