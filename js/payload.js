@@ -21,7 +21,8 @@ export function buildPayload(session, { memory = '' } = {}) {
   if (recent[0]?.role !== 'user') recent.unshift({ role: 'user', content: '(Istunto alkaa.)' });
 
   const card = session.messages.findLast((m) => m.role === 'card');
-  const crisis = Boolean(crisisTurn(session.messages));
+  const crisis = Boolean(crisisTurn(session.messages))
+    || session.messages.slice(-6).some((m) => m.role === 'help' && m.kind === 'unsure');
   return [
     { role: 'system', content: systemPrompt(session.persona, { question: card ? questionText(card.index, session.persona, session.series) : '', memory, crisis, deck: seriesOf(session.series) }) },
     ...recent,

@@ -38,13 +38,36 @@ Pakka ohjaa myös vastauksia, sekä paikallisia että tekoälyn. Pakat eivät ol
 - **OpenRouter.** Asetukset → *Yhdistä OpenRouteriin*. Kirjautuminen luo avaimen, joten sitä ei tarvitse kopioida. Oletuksena käytetään vain tarjoajia, jotka eivät kerää keskusteluja.
 - **Oma palvelin.** Mikä tahansa OpenAI-yhteensopiva osoite, esimerkiksi Ollama. Viestit eivät lähde koneeltasi.
 
+## Hätäviestien tunnistus
+
+`js/safety.js` etsii viesteistä hätään viittaavia sanoja ja sanontoja. Se on aina käytössä.
+
+Asetuksista voi lisäksi ladata pienen mallin (278 Mt), joka lukee viestin merkitystä. Se toimii selaimessa eikä kirjoita mitään: jos viesti kuulostaa huolestuttavalta, keskusteluun tulee varovaisesti muotoiltu kortti auttavista numeroista. Mitattu 26.12.2026 uusilla viesteillä, joita ei käytetty sääntöjen eikä mallin tekemiseen:
+
+| | Hätä huomattu | Turha kortti |
+| --- | --- | --- |
+| Säännöt | 11/30 | 0/20 |
+| Säännöt ja malli | 23/30 | 2/20 |
+
+Joukko on pieni, ja seitsemän viestiä jäi silti huomaamatta. Kriisiapu-nappi on siksi aina näkyvissä.
+
+Selaimessa toimivia kielimalleja kokeiltiin myös vastaajiksi (Qwen3 0.6B, Qwen3.5 0.8B, EuroLLM 1.7B). Niiden suomi tai harkinta ei riittänyt tähän käyttöön, joten niitä ei ole valittavana.
+
+Moottori tulee osoitteesta `samppafin.github.io/RAGPlayground/moottori` ja malli (EmbeddingGemma, Gemma-lisenssi) Hugging Facesta. Painot saa tehtyä uudelleen, kun `eval/crisis.json` muuttuu:
+
+```bash
+curl -L -o eg.gguf https://huggingface.co/ggml-org/embeddinggemma-300M-qat-q4_0-GGUF/resolve/8dd0ca2a66a8f14470acb0e2a71f801afbc5fb73/embeddinggemma-300M-qat-Q4_0.gguf
+echo 'FROM ./eg.gguf' > Modelfile && ollama create eg-q4 -f Modelfile
+VEKTORIMALLI=eg-q4 npm run opeta
+```
+
 ## Lukija
 
 Kun OpenRouter on yhdistetty, vastaukset luetaan luonnollisella äänellä (Gemini TTS), ja jokaisella kortilla on oma äänensä. Muuten lukee laitteen paras suomenkielinen ääni. Lukijan voi vaihtaa asetuksista. Jos verkkoääni ei vastaa, laitteen ääni jatkaa.
 
 ## Yksityisyys
 
-Istunnot, asetukset ja avain tallentuvat vain selaimen localStorageen, salaamattomina. Sivu ei lataa mitään ulkopuolisilta palvelimilta. Selaimen puheentunnistus voi lähettää äänen selaimen valmistajalle.
+Istunnot, asetukset ja avain tallentuvat vain selaimen localStorageen, salaamattomina. Sivu ei lataa mitään ulkopuolisilta palvelimilta, ellet itse lataa hätäviestien tunnistuksen mallia (ks. alla). Selaimen puheentunnistus voi lähettää äänen selaimen valmistajalle.
 
 Huomaa GitHub Pagesista: kaikki osoitteen `käyttäjä.github.io` alla olevat sivut jakavat saman localStoragen, joten ne voivat teknisesti lukea toistensa tiedot. Oma verkkotunnus tälle sovellukselle poistaa ongelman.
 
