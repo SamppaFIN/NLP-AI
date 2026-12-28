@@ -6,7 +6,8 @@
   "scripts": {
     "start": "python3 -m http.server 8080",
     "test": "node --test",
-    "eval": "node eval/crisis.js"
+    "eval": "node eval/crisis.js",
+    "opeta": "node eval/meaning.js"
   },
   "engines": { "node": ">=20" }
 }

@@ -4,6 +4,7 @@ import { backSvg, cardSvg, moodSvg, questionSvg } from './cards.js';
 import { aiReady, chat, cloudReady, connectUrl, currentModel, finishConnect, listModels, MODELS, parseSummary } from './ai.js';
 import { canListen, canReadAloud, canSpeak, CLOUD_VOICES, createListener, createSpeaker, finnishVoices, isNatural, onVoicesChanged, readerChoice, unlockAudio } from './voice.js';
 import { detectCrisis, helplines } from './safety.js';
+import { MEGABYTES, meaningReady, removeMeaning, soundsWorrying, startMeaning, wakeMeaning } from './meaning.js';
 import { localReply, localSummary } from './kalle.js';
 import { buildPayload } from './payload.js';
 import { store } from './store.js';
@@ -217,6 +218,9 @@ function enterSession(after) {
   renderDeck();
   renderSpeak();
   show('session', { after });
+  if (store.prefs.get().meaning && !meaningReady()) {
+    wakeMeaning().then((found) => found || store.prefs.set({ meaning: false })).catch((err) => console.error(err)); // säännöt toimivat joka tapauksessa
+  }
 }
 
 const STATUS = { idle: '', listening: 'kuuntelee', thinking: 'miettii', talking: 'puhuu' };
@@ -313,10 +317,27 @@ function helplineList(onlyIds) {
     el('li', {}, el('a', { href: h.tel ? `tel:${h.tel}` : h.url, ...(h.url && { target: '_blank', rel: 'noopener noreferrer' }) },
       el('b', { textContent: h.name }), el('strong', { textContent: h.number ?? 'Avaa chat' }), el('span', { textContent: h.note })))));
 }
-const helpCard = (kind) => el('div', { className: 'help' },
-  el('p', { textContent: kind === 'violence' ? 'Turvallisuutesi on tärkeintä. Näistä saat apua ihmiseltä nyt.' : 'Et ole tämän kanssa yksin. Näistä saat ihmisen langan päähän nyt.' }),
-  helplineList(kind === 'violence' ? ['emergency', 'nollalinja'] : ['emergency', 'mieli', 'sekasin']));
+const HELP = {
+  suicide: ['Et ole tämän kanssa yksin. Näistä saat ihmisen langan päähän nyt.', ['emergency', 'mieli', 'sekasin']],
+  violence: ['Turvallisuutesi on tärkeintä. Näistä saat apua ihmiseltä nyt.', ['emergency', 'nollalinja']],
+  // Merkityksen perusteella ei tiedetä, mistä hätä johtuu, eikä sitä väitetä varmaksi.
+  unsure: ['Jos sinulla on nyt hätä tai turvaton olo, näistä saat ihmisen langan päähän.', undefined],
+};
+const helpCard = (kind) => el('div', { className: 'help' }, el('p', { textContent: (HELP[kind] ?? HELP.suicide)[0] }), helplineList((HELP[kind] ?? HELP.suicide)[1]));
 $('crisisList').append(helplineList());
+
+function showHelp(kind) {
+  if (session.messages.slice(-6).some((m) => m.role === 'help' && (m.kind === kind || kind === 'unsure'))) return;
+  pinned = push({ role: 'help', kind });
+  scrollDown();
+}
+
+/** Säännöt eivät osuneet. Kortti tulee hetken päästä, jos viestin merkitys huolestuttaa. Vastaus ei odota tätä. */
+async function checkMeaning(text, current) {
+  try {
+    if (await soundsWorrying(text) && session === current) showHelp('unsure');
+  } catch (err) { console.error(err); }
+}
 
 // Viestin lähetys ja vastaus
 async function send(text) {
@@ -330,7 +351,8 @@ async function send(text) {
   pinned = null;
   push({ role: 'user', text });
   const crisis = detectCrisis(text);
-  if (crisis && !session.messages.slice(-6).some((m) => m.role === 'help' && m.kind === crisis)) { pinned = push({ role: 'help', kind: crisis }); scrollDown(); }
+  if (crisis) showHelp(crisis);
+  else if (meaningReady()) checkMeaning(text, session);
   await respond();
 }
 
@@ -650,7 +672,30 @@ function renderSettings() {
   $('savePref').checked = p.save;
   $('memoryPref').checked = p.memory;
   renderVoices();
+  renderMeaning();
 }
+
+let meaningBusy = null; // tilateksti latauksen ajan
+function renderMeaning() {
+  const on = store.prefs.get().meaning;
+  $('meaningBtn').textContent = on ? 'Poista malli laitteelta' : `Lataa malli (${MEGABYTES} Mt)`;
+  $('meaningBtn').disabled = Boolean(meaningBusy);
+  $('meaningStatus').textContent = meaningBusy ?? (on ? 'Käytössä tässä selaimessa.' : '');
+}
+$('meaningBtn').onclick = async () => {
+  const on = store.prefs.get().meaning;
+  const tell = (text) => { meaningBusy = text; renderMeaning(); };
+  tell(on ? 'Poistetaan…' : 'Ladataan…');
+  try {
+    if (on) await removeMeaning();
+    else await startMeaning((share) => tell(share < 1 ? `Ladataan ${Math.round(share * 100)} %` : 'Käynnistetään…'));
+    store.prefs.set({ meaning: !on });
+  } catch (err) {
+    console.error(err);
+    toast(err.code === 'device' ? 'Tämä laite ei jaksanut käynnistää mallia. Säännöt tunnistavat hätää edelleen.' : 'Mallia ei saatu. Tarkista verkkoyhteys ja yritä uudelleen.');
+  }
+  tell(null);
+};
 
 function renderVoices() {
   const voices = finnishVoices();

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://openrouter.ai http://localhost:* http://127.0.0.1:*; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://samppafin.github.io 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://samppafin.github.io https://huggingface.co https://*.hf.co https://openrouter.ai http://localhost:* http://127.0.0.1:*; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>TerapiaAI</title>
   <meta name="description" content="Suomenkielinen keskustelukumppani tarotpakan hahmoissa. Valitse kortti, puhu tai kirjoita, ja nosta kysymyksiä omaan tahtiisi.">
@@ -162,6 +162,12 @@
       <p><b>Android:</b> Asetukset, Esteettömyys, Teksti puheeksi. Lataa suomen kielipaketti Googlen puhepalveluun.</p>
       <p><b>Mac:</b> Järjestelmäasetukset, Käyttöapu, Puhuttu sisältö, Järjestelmän ääni, Hallitse ääniä, Suomi.</p>
     </details>
+
+    <h3>Hätäviestien tunnistus</h3>
+    <p>Sovellus näyttää auttavat numerot, kun viestissäsi on hätään viittaavia sanoja. Lisäksi voit ladata pienen mallin, joka lukee myös merkitystä. Se huomaa enemmän, mutta voi näyttää numerot turhaankin. Kaikkea ei huomaa kumpikaan, joten Kriisiapu-nappi on aina näkyvissä.</p>
+    <p><button type="button" class="btn" id="meaningBtn"></button></p>
+    <p class="status-line" id="meaningStatus" role="status"></p>
+    <p class="hint">Malli toimii tässä selaimessa. Se ei kirjoita vastauksia, eivätkä viestisi lähde laitteelta sen takia.</p>
 
     <h3>Muisti ja tiedot</h3>
     <label class="check"><input type="checkbox" id="savePref"> <span>Tallenna istunnot tähän selaimeen</span></label>
