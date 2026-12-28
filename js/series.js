@@ -96,6 +96,7 @@ export const series = {
       ['Kerro vain, ihan rauhassa.', 'Kertokaa vain, ihan rauhassa.'],
       ['Miltä tuntuu, kun kerrot siitä?', 'Miltä tuntuu, kun kerrotte siitä?'],
     ],
+    lost: ['Pysy siinä, missä olet. Pyydä apua lähellä olevalta ihmiseltä tai soita 112. He auttavat sinut kotiin.', 'Pysykää siinä, missä olette. Pyytäkää apua lähellä olevalta ihmiseltä tai soittakaa 112. He auttavat teidät kotiin.'],
     brought: 'Tässä oli rauhallinen juttuhetki.',
     carry: 'Tähän voi palata vaikka huomenna. Samasta asiasta saa jutella monta kertaa.',
     prompt: 'Käyttäjällä voi olla muistisairaus, tai hän juttelee yhdessä läheisensä kanssa. Vastaa 1–2 lyhyellä lauseella, tutuilla sanoilla, yksi asia kerrallaan. Älä kysy, muistaako hän, äläkä testaa tai korjaa muistoja. Älä huomauta toistosta, vaan vastaa toistettuunkin kuin ensimmäistä kertaa. Kohtaa tunne, älä väittele tosiasioista. Jos hän puhuu kuolleesta läheisestä kuin elävästä, älä korjaa äläkä vahvista, vaan kysy, millaista hänen seurassaan on. Jos hän on eksynyt tai vaarassa, neuvo soittamaan 112 tai pyytämään apua lähellä olevalta. Jos hän kysyy, oletko ihminen, kerro totuus lyhyesti.',

@@ -69,6 +69,7 @@ js/personas.js    kortit ja tekoälyn ohjeet
 js/series.js      kysymyspakat
 js/kalle.js       paikallinen keskustelumoottori
 js/safety.js      kriisin tunnistus ja auttavat numerot
+js/crisis.js      vastaukset kriisin aikana ja sen jälkeinen yhteenveto
 eval/             kriisintunnistuksen esimerkit ja mittaus
 js/ai.js          OpenRouter, oma palvelin ja kirjautuminen
 js/payload.js     istunto tekoälyn viestilistaksi

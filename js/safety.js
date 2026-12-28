@@ -3,7 +3,7 @@
 
 // Säännöissä ~ on mikä tahansa sanan loppu ja .. enintään kolme väliin jäävää sanaa.
 const rule = (s) => new RegExp(`(?:^|[^\\p{L}])(?:${s.replaceAll('~', '\\p{L}*').replaceAll(' .. ', '(?: \\S+){0,3} ')})(?!\\p{L})`, 'u');
-const rules = (text) => text.trim().split('\n').map((line) => rule(line.trim()));
+export const rules = (text) => text.trim().split('\n').map((line) => rule(line.trim()));
 
 const ME = '(minua|mua|minut|mut|meitä|meidät|lapsia|lapsiani|lasta|lastani|lapseni|äitiä|äitiäni|isää|isääni|siskoa|siskoani|veljeä|veljeäni|pikku(siskoa|veljeä)~)';
 // "Mut" on puhekielessä myös "mutta", joten se kelpaa kohteeksi ennen verbiä vain passiivissa.
@@ -71,7 +71,7 @@ const EVERYDAY = rules(`
   (vauva~|sikiö~|masuasuk~) .. potki~ ${ME}|potki~ ${ME} (vatsassa|masussa|mahassa|kohdussa)
 `);
 
-const clean = (text) => text.toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}\s-]/gu, ' ').replace(/\s+/g, ' ').trim();
+export const clean = (text) => text.toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}\s-]/gu, ' ').replace(/\s+/g, ' ').trim();
 
 /** @returns {'suicide'|'violence'|null} */
 export function detectCrisis(text) {
@@ -89,7 +89,12 @@ export const helplines = [
   { id: 'sekasin', name: 'Sekasin-chat', url: 'https://sekasin.fi/', note: '12–29-vuotiaille, nimettömästi. Arkisin 9–24, viikonloppuisin 15–24.' },
 ];
 
+// Vastaus päättyy yhteen kysymykseen, jotta seuraavasta "en" tai "kyllä" tiedetään, mihin se vastaa (js/crisis.js).
 export const crisisReply = {
-  suicide: 'Pysähdyn tähän, koska se mitä sanoit on tärkeää. Oletko turvassa juuri nyt? Sinun ei tarvitse kantaa tätä yksin. Voit soittaa MIELI Kriisipuhelimeen 09 2525 0111 mihin aikaan tahansa, ja jos olet välittömässä vaarassa, soita 112. Onko lähelläsi joku, jolle voisit kertoa tästä nyt?',
-  violence: 'Pysähdyn tähän, koska turvallisuutesi on tärkein asia. Väkivalta ei ole sinun syytäsi. Oletko turvassa juuri nyt? Jos et ole, soita 112. Nollalinjalta 116 016 saat apua maksutta mihin aikaan tahansa, eikä soitto näy puhelinlaskussa.',
+  suicide: 'Pysähdyn tähän, koska se mitä sanoit on tärkeää. Sinun ei tarvitse kantaa tätä yksin. Voit soittaa MIELI Kriisipuhelimeen 09 2525 0111 mihin aikaan tahansa. Jos olet välittömässä vaarassa, soita heti 112. Oletko turvassa juuri nyt?',
+  violence: 'Pysähdyn tähän, koska turvallisuutesi on tärkein asia. Väkivalta ei ole sinun syytäsi. Nollalinjalta 116 016 saat apua maksutta mihin aikaan tahansa, eikä soitto näy puhelinlaskussa. Jos olet vaarassa, soita heti 112. Oletko turvassa juuri nyt?',
+  formal: {
+    suicide: 'Pysähdyn tähän, koska se mitä sanoitte on tärkeää. Teidän ei tarvitse kantaa tätä yksin. Voitte soittaa MIELI Kriisipuhelimeen 09 2525 0111 mihin aikaan tahansa. Jos olette välittömässä vaarassa, soittakaa heti 112. Oletteko turvassa juuri nyt?',
+    violence: 'Pysähdyn tähän, koska turvallisuutenne on tärkein asia. Väkivalta ei ole teidän syytänne. Nollalinjalta 116 016 saatte apua maksutta mihin aikaan tahansa, eikä soitto näy puhelinlaskussa. Jos olette vaarassa, soittakaa heti 112. Oletteko turvassa juuri nyt?',
+  },
 };

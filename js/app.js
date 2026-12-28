@@ -1,9 +1,10 @@
-import { DEFAULT_PERSONA, personas, roman, suits, SUMMARY_PROMPT } from './personas.js';
+import { DEFAULT_PERSONA, personas, roman, suits, SUMMARY_CRISIS, SUMMARY_PROMPT } from './personas.js';
 import { DEFAULT_SERIES, questionText, series, seriesOf } from './series.js';
 import { backSvg, cardSvg, moodSvg, questionSvg } from './cards.js';
 import { aiReady, chat, cloudReady, connectUrl, currentModel, finishConnect, listModels, MODELS, parseSummary } from './ai.js';
 import { canListen, canReadAloud, canSpeak, CLOUD_VOICES, createListener, createSpeaker, finnishVoices, isNatural, onVoicesChanged, readerChoice, unlockAudio } from './voice.js';
-import { detectCrisis, helplines } from './safety.js';
+import { helplines } from './safety.js';
+import { crisisCard, crisisEver, safeSummary } from './crisis.js';
 import { localReply, localSummary } from './kalle.js';
 import { buildPayload } from './payload.js';
 import { store } from './store.js';
@@ -329,8 +330,8 @@ async function send(text) {
   session.summary = null; // jatkettu istunto saa uuden yhteenvedon
   pinned = null;
   push({ role: 'user', text });
-  const crisis = detectCrisis(text);
-  if (crisis && !session.messages.slice(-6).some((m) => m.role === 'help' && m.kind === crisis)) { pinned = push({ role: 'help', kind: crisis }); scrollDown(); }
+  const crisis = crisisCard(session.messages);
+  if (crisis) { pinned = push({ role: 'help', kind: crisis }); scrollDown(); }
   await respond();
 }
 
@@ -531,12 +532,12 @@ $('endBtn').onclick = async () => {
     if (aiReady()) {
       try {
         const transcript = current.messages.filter((m) => m.text).map((m) => `${m.role === 'user' ? 'Käyttäjä' : 'Keskustelukumppani'}: ${m.text}`).join('\n');
-        summary = parseSummary(await chat([{ role: 'system', content: [SUMMARY_PROMPT, seriesOf(current.series).prompt].filter(Boolean).join('\n\n') }, { role: 'user', content: transcript }]));
+        summary = parseSummary(await chat([{ role: 'system', content: [SUMMARY_PROMPT, seriesOf(current.series).prompt, crisisEver(current.messages) && SUMMARY_CRISIS].filter(Boolean).join('\n\n') }, { role: 'user', content: transcript }]));
         by = 'ai';
       } catch (err) { console.error(err); toast(`${err.message} Yhteenveto koottiin ilman tekoälyä.`); }
     }
     if (session !== current) return; // käyttäjä ehti poistua
-    current.summary = { ...(summary ?? localSummary(current.messages, current.series)), by };
+    current.summary = safeSummary({ ...(summary ?? localSummary(current.messages, current.series)), by }, current.messages);
     if (store.prefs.get().save) store.saveSession(current);
   }
   renderSummary();
@@ -544,6 +545,7 @@ $('endBtn').onclick = async () => {
 
 function openSummary(saved) {
   session = structuredClone(saved);
+  session.summary = safeSummary(session.summary, session.messages); // ennen korjausta tallennetut yhteenvedot
   if (Object.hasOwn(personas, session.persona)) persona = session.persona;
   show('summary');
   renderSummary();
@@ -554,8 +556,9 @@ const PARTS = [['brought', 'cup', 'Mitä toit'], ['surfaced', 'quill', 'Mitä no
 function renderSummary() {
   const s = session.summary;
   const day = new Date(session.startedAt).toLocaleDateString('fi-FI', { weekday: 'long', day: 'numeric', month: 'long' });
-  $('summaryBy').textContent = `${day[0].toUpperCase()}${day.slice(1)}. ${s.by === 'ai' ? 'Tekoälyn kirjoittama yhteenveto. Se voi erehtyä, joten luota omaan muistiisi.' : 'Koottu laitteellasi suoraan omista sanoistasi.'}`;
-  $('summaryNote').replaceChildren(...deckNote(seriesOf(session.series)));
+  const crisis = crisisEver(session.messages);
+  $('summaryBy').textContent = `${day[0].toUpperCase()}${day.slice(1)}. ${s.by === 'ai' ? 'Tekoälyn kirjoittama yhteenveto. Se voi erehtyä, joten luota omaan muistiisi.' : crisis ? 'Koottu laitteellasi.' : 'Koottu laitteellasi suoraan omista sanoistasi.'}`;
+  $('summaryNote').replaceChildren(...(crisis ? [helpCard(crisis)] : deckNote(seriesOf(session.series))));
   $('spread').replaceChildren(...PARTS.filter(([key]) => s[key]).map(([key, suit, title], i) =>
     el('article', { dataset: { suit } }, el('div', {}, el('div', { className: 'emblem', svg: questionSvg(suit, roman(i + 1)) }), el('h2', { textContent: title }), el('p', { textContent: s[key] })))));
   $('moodAfter').replaceChildren(moodRow(session.moodBefore ? `Alussa olosi oli: ${MOODS[session.moodBefore - 1].toLowerCase()}. Entä nyt?` : 'Miltä olosi tuntuu nyt?', session.moodAfter, (level) => {

@@ -191,7 +191,7 @@ body:has(#session:not([hidden])) { --sx: 66px; --sy: 116px; }
 #summary > * { flex: none; }
 #summary > :first-child { margin-top: auto; } #summary > :last-child { margin-bottom: auto; }
 .spread { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(18px, 2.6vw, 34px); width: min(100%, 1040px); padding-block: 22px 24px; }
-#summaryNote:empty { display: none; } #summaryNote { color: var(--on); margin-bottom: 16px; }
+#summaryNote:empty { display: none; } #summaryNote { color: var(--on); margin-bottom: 16px; } #summaryNote .help { color: var(--ink); text-align: start; }
 .spread article { background: var(--paper); color: var(--ink); border-radius: 20px; overflow: hidden; box-shadow: var(--deep); }
 .spread article > div { display: grid; justify-items: center; padding: 0 28px 32px; }
 .spread .emblem { justify-self: stretch; margin: 0 -28px 22px; padding: 22px 0 20px; background: var(--suit); display: grid; place-items: center; }

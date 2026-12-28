@@ -4,7 +4,7 @@
 
 import { seriesOf } from './series.js';
 import { personas, DEFAULT_PERSONA } from './personas.js';
-import { crisisReply, detectCrisis } from './safety.js';
+import { crisisAnswer, crisisEver, safeSummary } from './crisis.js';
 
 /** Aiheet: sanavartalot, taivutettu mainintamuoto ja kysymykset [sinä, te]. */
 export const topics = [
@@ -100,6 +100,9 @@ export function reflect(text, formal = false) {
   return null;
 }
 
+// Kotipolku: eksynyt tarvitsee apua, ei jatkokysymystä.
+const LOST = /(?:^|[^\p{L}])(eksyksissä|eksynyt|eksyin|en (?:löydä|osaa) (?:\p{L}+ )?kotiin|en tiedä,? missä (?:minä |mä )?(?:olen|oon))(?!\p{L})/u;
+
 // ── Vastaus ─────────────────────────────────────────────────
 /** Ensimmäinen vaihtoehto, jota ei ole vielä käytetty; kierroksen jälkeen pisimpään levänneestä. */
 function fresh(options, said) {
@@ -121,8 +124,9 @@ export function localReply(messages, personaId = DEFAULT_PERSONA, seriesId) {
   const deck = seriesOf(seriesId);
   const pick = (pairs) => fresh(pairs.map((pair) => pair[f]), said);
 
-  const crisis = detectCrisis(text);
-  if (crisis) return crisisReply[crisis];
+  const crisis = crisisAnswer(messages, formal);
+  if (crisis) return crisis;
+  if (deck.lost && LOST.test(lower(text))) return deck.lost[f];
 
   if (/\b(oletko|ootko|oletteko)\b.*\b(robotti|tekoäly|ihminen|kone|botti|oikea)/.test(lower(text))) {
     return formal
@@ -137,10 +141,12 @@ export function localReply(messages, personaId = DEFAULT_PERSONA, seriesId) {
       : ['Lyhyt vastaus on ihan hyvä vastaus. Mitä sen takana on?', 'Voit ottaa aikaa. Mikä tulee mieleen seuraavaksi?', 'Ei tarvitse löytää oikeita sanoja. Mistä voisit aloittaa?'], said);
   }
 
-  const topic = findTopics(text)[0];
+  // Väkivallasta kertoneelta ei kysytä, mitä hän tekijältä kaipaa.
+  const open = crisisEver(messages) === 'violence' ? (t) => !['parisuhde', 'perhe'].includes(t.id) : () => true;
+  const topic = findTopics(text).filter(open)[0];
   const feeling = findFeelings(text)[0];
   const mirrored = reflect(text, formal);
-  const earlier = topic ? null : mine.slice(0, -1).flatMap(findTopics)[0];
+  const earlier = topic ? null : mine.slice(0, -1).flatMap(findTopics).filter(open)[0];
 
   const lead = [];
   // Peilaus on aina "Sanoit, että …", ei koskaan pelkkä toteamus: "olen arvoton" ei saa palata muodossa "Olet arvoton."
@@ -178,12 +184,12 @@ export function localSummary(messages, seriesId) {
   const quote = longest.length > 220 ? `${longest.slice(0, 217).replace(/\s+\S*$/, '')}…` : longest;
   const lastTopic = [...mine].reverse().flatMap(findTopics)[0];
 
-  return {
+  return safeSummary({
     brought: [
       found.length ? `Puhuit ${list(found)}.` : deck.brought ?? 'Toit mukanasi ajatuksia, jotka eivät mahtuneet yhteen aiheeseen.',
       felt.length ? `Sanoissasi oli ${list(felt)}.` : '',
     ].filter(Boolean).join(' '),
     surfaced: `Pisimmin pysähdyit tähän: ”${quote}”`,
     carry: (!deck.simple && lastTopic?.carry) || deck.carry || 'Valitse yksi lause, jonka sanoit tänään, ja katso sitä uudelleen huomenna. Pitääkö se yhä paikkansa?',
-  };
+  }, messages);
 }

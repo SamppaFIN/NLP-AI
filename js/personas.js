@@ -115,7 +115,7 @@ export function systemPrompt(personaId, { question = '', memory = '', crisis = f
     deck.prompt && `Käyttäjä valitsi kysymyspakan ${deck.name}. Nämä ohjeet menevät tyylisi edelle, turvallisuusohje menee kaiken edelle: ${deck.prompt}`,
     question && `Käyttäjä nosti pakasta viimeksi kysymyksen: "${question}" Se on lähtökohta, ei pakko: seuraa sitä, mihin käyttäjä vie. Älä keksi pakan seuraavaa kysymystä itse.`,
     memory && `Muistiinpanosi edelliseltä kerralta (viittaa niihin vain, kun se on luontevaa):\n${memory}`,
-    crisis && 'TÄRKEÄÄ: käyttäjän viestissä on merkkejä kriisistä. Noudata turvallisuusohjetta nyt.',
+    crisis && 'TÄRKEÄÄ: keskustelussa on merkkejä kriisistä. Noudata turvallisuusohjetta nyt ja pysy asiassa, kunnes käyttäjä on turvassa. Jos hän vastaa kieltävästi, epäröi tai kertoo vaarasta, kehota soittamaan heti 112 ja menemään jonkun luo. Jos hän ei pysty soittamaan, ehdota, että joku muu soittaa. Väkivallasta kertovaa ei kehoteta selvittämään asiaa tekijän kanssa.',
   ].filter(Boolean).join('\n\n');
 }
 
@@ -125,3 +125,6 @@ Vastaa täsmälleen tässä muodossa, pelkkänä tekstinä:
 [TOIT] 1–3 lausetta: mitä käyttäjä toi mukanaan ja miltä se hänestä tuntui.
 [ESIIN] 1–3 lausetta: mikä keskustelussa kirkastui, toistui tai jäi auki.
 [MUKAAN] 1–3 lausetta: yksi pieni, konkreettinen asia, jota voi kokeilla tai miettiä ennen seuraavaa kertaa.`;
+
+/** Lisäohje yhteenvetoon, kun istunnossa on ollut kriisi. Neuvon korvaa aina safeSummary (js/crisis.js). */
+export const SUMMARY_CRISIS = 'Keskustelussa on ollut merkkejä itsetuhoisuudesta tai väkivallasta. Älä lainaa käyttäjän sanoja niistä äläkä kuvaile keinoja. Älä ehdota yhteydenottoa väkivallan tekijään äläkä sovittelua. Kirjoita lyhyesti ja lämpimästi.';
